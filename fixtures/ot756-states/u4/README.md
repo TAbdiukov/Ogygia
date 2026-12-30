@@ -13,8 +13,9 @@ committed NOR. The runner uses the checkpoint and matching firmware.
 The [slot 3 checkpoint](../../ot756-wap-upload-jar-308970-bytes-u4/slot3.ppst)
 and [matching host JAR](../../ot756-wap-upload-jar-308970-bytes-u4/MetalGear.jar)
 are retained together so the audit can be reproduced from a checkout.
-**Unknown.** Available stock heap at full POST staging and native delivery
-from this save.
+The full POST from this save failed during stock-heap staging and delivered
+intact with the opt-in 1 MiB Openwave arena.
+[Observed results](../../../docs/devices/alcatel-ot756/bearer-adapter-results.md#u4-installed-jar-delivery)
 [Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md#start-and-resume)
 
 ## Slot 2, earlier seed

@@ -180,9 +180,11 @@ supported content from the HTTP(S) origins selected when it starts.
 [Gateway setup and browsing commands](gateway-test-runbook.md#browse-a-live-http-origin)
 
 The terminal WAP receiver has verified multipart loopback uploads of an
-XHTML file and the 108,981-byte factory JAR, with Openwave displaying
-both replies. [Upload a stored file](handset-file-upload.md) ·
-[Delivery evidence](bearer-adapter-results.md#u3-full-jar-delivery)
+XHTML file and the 108,981-byte factory JAR. With an opt-in virtual 1 MiB
+Openwave arena, the emulator also delivered an installed 308,970-byte JAR
+and displayed the receiver's reply. The stock heap stopped before that
+larger POST. [Upload a stored file](handset-file-upload.md) ·
+[Installed archive campaign](u4-runbook.md#mission-objectives-and-acceptance)
 
 ### Local file access
 

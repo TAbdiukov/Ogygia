@@ -1010,10 +1010,9 @@ all three retained Task T/U/V4 flag-off archives matched the ledger
 run for this check and no emulator cap fired.
 
 **Inferred.** With a WSP length quote for the longer attachment name,
-U4 needs 309,037 multipart bytes and about 309,132 WSP bytes. The
-default 309,248-byte WSP Server SDU leaves 116 bytes of headroom. Exact
-native U4 timings, envelope and delivery are **Unknown**.
-[Capacity and timing](u4-runbook.md#stages-and-timeouts)
+U4 was expected to need 309,037 multipart bytes and 309,132 WSP bytes, with
+116 bytes of headroom below the 309,248-byte WSP Server SDU. The later slot 3
+capture confirmed these values. [Native slot 3 results](#u4-slot-3-native-runs)
 
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat audit
@@ -1135,7 +1134,8 @@ sender. It records the extra mapping in subsequent full-stage checkpoints.
 The host check restored the actual prepared pair's guest, applied the arena
 to a disposable copy, saved and restored the expanded profile. Epoch 195,638
 and the original checkpoint hash held throughout, with guest execution
-disabled. **Unknown.** Native delivery and timing with the extra memory.
+disabled. The native slot 3 run below subsequently measured delivery with
+the same size of virtual region. [Native slot 3 results](#u4-slot-3-native-runs)
 
 ```powershell
 .\scripts\ot756_campaign\run_u4_l3.bat full --keep-awake --extra-openwave-heap --prepared-from "out\u4\20261228-221557-980387"
@@ -1151,8 +1151,6 @@ native menu (view 264) at epoch 101,846. It contains the byte-identical
 The reconstructed NOR SHA-256 before and after was
 `ae7a7e717007a1d83d9ced11924708ef29860b92525ec5b68356f20b8963f104`.
 The restore used no external NVRAM and advanced zero epochs.
-**Unknown.** Native preparation time, stock heap headroom, and delivery
-from slot 3. The earlier slot 2 measurements describe that seed only.
 [Slot 3 manifest](../../../fixtures/ot756-states/u4/u4-slot3-inputs.manifest.json)
 
 ```powershell
@@ -1160,5 +1158,35 @@ from slot 3. The earlier slot 2 measurements describe that seed only.
 .\scripts\ot756_campaign\run_u4_l3.bat resume --directory "out\u4\<run-id>" --keep-awake
 ```
 
-The campaign prints its directory and writes `RESUME.txt` there. A cap
-and native transfer are pending the user run.
+### U4 slot 3 native runs
+
+The user-run logs dated 2026-12-30 identify `27f557ad` and `4a057a54` as the
+base revisions and report a dirty tree for both. Both used the same slot 3
+archive, supported external firmware, stock NOR timing, and a loopback
+receiver offering a 309,248-byte Server SDU. This comparison records the two
+observed configurations. Their wall times are specific to each run.
+
+| Local run ID and browser heap | Prepare through F2 paint | Small POST with paired resume | Full stage |
+| --- | --- | --- | --- |
+| `20261230-114442-700428`, stock | 1,605.625 s, epoch 146,014 | 2,526.392 s, epoch 231,686 | `STAGING_FAILED` at epoch 241,963 after 2,187.896 s. The receiver saw zero POST body bytes. |
+| `20261230-175757-397558`, extra 1 MiB | 1,323.838 s, epoch 146,014 | 2,118.085 s, epoch 231,686 | `DELIVERED` at epoch 400,067 after 5,857.325 s. The receiver got all 309,037 bytes and the browser painted the reply. |
+
+Both small stages paused at epoch 231,033 with no POST body received, then
+restored the guest and transport into a fresh receiver. The final small
+entity and attachment matched in both runs. The full stages started
+independently from their respective prepared F2 boundaries.
+
+The stock multipart request needed 309,052 bytes after allocator rounding
+and headers. The diagnostic at `0x03ECBF2C` reported a largest free block
+of 193,260 bytes. The full delivery with the extra arena reached native
+POST handoff at epoch 241,027 and native reply at epoch 399,441. Neither
+full stage reached a configured cap.
+
+The local run directories are under `out/u4/`. Each campaign summary records
+the outcome. The successful full segment retains the receipt, staged entity,
+captured datagrams, segment ledger, and browser paint frame. An offline
+check reassembled the complete WSP request from the captured POST segments,
+compared the entity byte for byte with native staging, and verified the
+attachment digest and the small guest/transport pair hashes. The campaign
+tests passed all 49 cases without executing guest firmware during this
+documentation review. [Delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery)

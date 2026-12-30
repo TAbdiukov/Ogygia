@@ -240,6 +240,34 @@ delivery and WAP-to-HTTP multipart forwarding remain **Unknown**.
 [Run, timings and checkpoints](speed-ledger.md#native-u3-full-jar-delivery) ·
 [Handset setup](handset-file-upload.md)
 
+## U4 installed JAR delivery
+
+**Confirmed in L3.** From the post-reboot slot 3 save, Openwave loaded F2
+after a native GET in WSP state 2. Both runs sent the 828-byte small POST
+after resuming its guest/receiver pair and painted the matching reply.
+
+The full case used the installed `MetalGear.JAR` from committed guest NOR.
+With the stock Openwave heap, the original serializer failed to allocate
+the 309,037-byte multipart entity. The run stopped before WSP handoff.
+With the opt-in virtual 1 MiB arena at `0x04000000`, the native serializer
+staged the full entity and the native sender delivered it to the loopback
+receiver. The browser parsed the receiver's expected XHTML and painted it
+at the end of the run. [Campaign objectives and commands](u4-runbook.md#mission-objectives-and-acceptance) ·
+[Both run records](speed-ledger.md#u4-slot-3-native-runs)
+
+| Verified bytes | Length | SHA-256 |
+| --- | ---: | --- |
+| Staged and received multipart entity | 309,037 | `6097b62043b01cfdc5e49df8a39027d90dd86649bad415e10b2221078c8ad36b` |
+| Received JAR, matching the guest NOR archive and host comparison input | 308,970 | `8c1ee36f7b5b7f60b675c735ace915dae01f355740b2867a0096764fb624d974` |
+
+The 309,132-byte WSP request used 227 segments on TID `0x209F`, with PSNs
+0 through 226 in order, 76 unique group ACKs, and zero POST retransmissions.
+The measured request left 116 bytes below the negotiated Server SDU of
+309,248 bytes. Adapter totals for the full continuation were 235 outbound
+and 80 inbound UDP datagrams, with zero adapter errors. The full stage ran
+uninterrupted. The deliberate paired resume applies to the small POST.
+Native body-reader and installer hooks were disabled for this run.
+
 ## Validation
 
 - **Confirmed.** The U2 follow-up passed the five targeted pytest suites

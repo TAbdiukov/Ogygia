@@ -1,5 +1,21 @@
 # OT-756 installed-archive upload (U4)
 
+## Mission objectives and acceptance
+
+U4 checks whether native Openwave can upload an installed archive from the
+post-reboot guest filesystem to the local WAP receiver and display the reply.
+
+| Objective | Acceptance evidence | Result from slot 3 |
+| --- | --- | --- |
+| U4-1. Prepare a native WAP session | Native Connect reaches WSP state 2, the receiver records the negotiated SDUs, a native GET completes, and the browser paints the local F2 form. | Confirmed with both heap settings. |
+| U4-2. Deliver the small POST after a deliberate pause | Restore the saved guest and receiver together at the POST handoff. The received entity and attachment match the expected bytes, and Openwave paints the receiver's exact reply. | Confirmed with both heap settings. The entity was 828 bytes, including a 783-byte XHTML attachment. |
+| Full. Deliver the installed JAR | Observe the native POST. Its received length and SHA-256 must match the staged entity. The attachment SHA-256 must match the archive reconstructed from committed guest NOR and the supplied host JAR. The native browser must paint the exact receiver reply. | Confirmed with the opt-in 1 MiB Openwave arena. With the stock heap, multipart allocation stopped this case before POST handoff. |
+
+The maximum attachment size with the stock heap remains unknown. Physical
+handset delivery, forwarding through an HTTP gateway, and resume during a
+segmented full POST require separate evidence. [Delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery) ·
+[Run ledger](speed-ledger.md#u4-slot-3-native-runs)
+
 ## Start and resume
 
 New runs use the post-reboot `slot3.ppst` tracked under
@@ -20,8 +36,8 @@ The runner backs out of the 12-entry menu, imports the existing `F0.XHTML`,
 `F2.XHTML`, and `FHUB.XHTML` fixtures, and loads a page with a native GET.
 It checks the small POST before submitting `file:/UD/JAVA/MetalGear.JAR`.
 The extra heap flag enables the existing 1 MiB virtual region for full
-staging. **Unknown.** Whether the reboot alone leaves enough stock Openwave
-heap. To measure stock behavior, omit the heap flag on a fresh run.
+staging. Omit it to repeat the stock-heap comparison. The recorded stock run
+failed to allocate the multipart body even from the post-reboot seed.
 
 To run the stages individually, reuse the directory passed to `prepare`.
 The full retry prints its own directory for status and summary.
@@ -97,14 +113,12 @@ stock-timing switch and saves the L3 seed before stepping. Checkpointing embeds
 NOR sectors in `.ppst` and records the SHA-256 of the reconstructed committed
 NOR. It does not write the supplied `.ppnv`.
 
-**Inferred.** The U3 envelope used 65 bytes, a 12-byte leaf and a 30-byte
-Content-Disposition value. For this 13-byte leaf, a conforming 31-byte
-WSP value uses a length quote and uintvar, adding another byte. Predict
-67 bytes of multipart envelope and 309,037 entity bytes. With U3's 95-byte
-WSP prefix, predict 309,132 WSP bytes and 116 bytes of headroom below
-309,248 (211 before WSP overhead). The ceiling applies to the WSP PDU.
-The complete native U4 entity and wire size remain **Unknown**.
-[U3 wire observations](speed-ledger.md#native-u3-full-jar-delivery)
+**Confirmed in L3.** The full POST used a 67-byte multipart envelope and a
+309,037-byte entity. The 95-byte WSP prefix brought the request to 309,132
+bytes, leaving 116 bytes below the negotiated 309,248-byte Server SDU. The
+ceiling applies to the WSP PDU. The trace records 227 segments ending at PSN
+226, with 76 unique group ACKs and zero POST retransmissions.
+[Measured delivery](bearer-adapter-results.md#u4-installed-jar-delivery)
 
 | Max WSP payload per segment | Receiver ceiling, group size 3 | Segments for predicted PDU | Verdict |
 | --- | ---: | ---: | --- |
@@ -119,7 +133,7 @@ specification section is **Unknown**. **Inferred.** At a uniform 1,401-byte
 payload, expect 221 segments. With U3's separate prefix and alternating
 1,401/1,401/1,313-byte payload pattern, expect approximately 227.
 
-**Confirmed.** The full run loaded the exact 308,970-byte JAR into the
+**Confirmed.** The stock-heap full stage loaded the exact 308,970-byte JAR into the
 browser heap. The serializer's separate 309,037-byte allocation failed
 before the WSP handoff. Its allocator needed a 309,052-byte block after
 rounding and headers. The stopped state had a 193,260-byte largest free
@@ -192,12 +206,10 @@ cannot change this staging result. [Native failure evidence](speed-ledger.md#u4-
 | Python selection probe | 8 s per probe | Host interpreter version/import probe. The batch wrapper has no sleep or timeout command. | `OGYGIA_PYTHON` selects a candidate |
 | Managed WDP polling | Emulator epochs | Adapter callback/poll cadence. The interactive menu's three-second gateway probe is outside U4. | Firmware and adapter controlled |
 
-**Confirmed.** The ledger's U2 smoke took 1,035.143 s from a loaded F2
-checkpoint. U3 took 9,139.523 s for 443,810 epochs (about 48.6 epochs/s over
-the run), including group gaps of 457.531 to 886.179 s. The measured stock
-typed-bridge JPEG run spent 572 s on 11,358 NOR operations. **Unknown.**
-The time to prepare this saved Java screen, import the three specific
-XHTML files, or send a U4 group. [Speed ledger](speed-ledger.md#l3-u4-host-audit-and-resume)
+**Confirmed.** The two slot 3 preparations took 1,605.625 s and 1,323.838 s,
+respectively. The successful full stage took 5,857.325 s from the prepared
+F2 checkpoint through native reply paint, including typing and staging.
+[Timings and run identities](speed-ledger.md#u4-slot-3-native-runs)
 
 ## Read the result
 
