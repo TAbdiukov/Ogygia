@@ -62,22 +62,23 @@ class Devices:
         self._check_width(size)
         self.polls.clear()
         self.last_poll_key=None
+        key = ("write", address, size)
+        if (size == 1 and address in self.lcd_bytes and key in self.seen
+                and not self.config.get("lcd_data_context", False)):
+            # Repeated LCD data bytes need no command decoding or task context.
+            value &= 0xFF
+            self.shadow[address] = value
+            if self.sim: self.sim.write(address, size, value)
+            self.writes.append(dict(address=address, width=size, value=value, context_sampled=False))
+            self.lcd_bytes[address] += 1
+            return
         previous = self.get(address, size) if address == 0x8018000E else None
         value &= (1 << (8*size))-1
         self.put(address,size,value)
         self._gpio_alias_write(address, size, value)
         if self.sim: self.sim.write(address,size,value)
-        key = ("write",address,size)
         record = dict(address=address, width=size, value=value)
-        if (size == 1 and address in self.lcd_bytes and key in self.seen
-                and not self.config.get("lcd_data_context", False)):
-            # Retain every byte in recent-write order without traversing the
-            # mutable native TCB for every LCD pixel byte. Omitted context is
-            # explicit: neither the previous task nor its PC is reused. First
-            # accesses, LCD commands and other access widths remain complete.
-            record["context_sampled"] = False
-        else:
-            record.update(self.context())
+        record.update(self.context())
         self.writes.append(record)
         if key not in self.seen:
             self.seen.add(key)

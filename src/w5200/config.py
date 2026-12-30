@@ -76,6 +76,7 @@ def validate_config(config):
         if config["memory"][key] <= 0: raise ValueError(f"memory.{key} must be positive")
     if config["sim"]["service_quantum"] <= 0: raise ValueError("sim.service_quantum must be positive")
     if config["scheduler"]["quantum"] <= 0: raise ValueError("quantum must be positive")
+    if config["scheduler"]["realtime_quantum"] <= 0: raise ValueError("realtime_quantum must be positive")
     if config["display"]["height"] % 8: raise ValueError("display height must be divisible by 8")
     if config["timer"]["quanta_per_tick"] <= 0:
         raise ValueError("timer.quanta_per_tick must be positive")

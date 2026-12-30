@@ -2,16 +2,72 @@
 
 Under the inferred `650/3` Hz timer rate, the original Corsair and Stone Axe
 delay tables request approximately **4–5 updates per second**, before the time
-needed to process/draw each update. The earlier 1–2 FPS measurements used the
-former timer/diagnostic defaults; the correction samples below reached
-2.80/2.27 FPS. These are recorded host measurements and inferred game update
-periods, not physical-handset FPS or LCD refresh rates. All test counts, package
-hashes and timings below belong to their development checkpoints; commands
-remeasure the current implementation.
+needed to process and draw each update. Stage 1 waits **249 ms**. A December
+2026 headless comparison measured Stone Axe at **1.40 → 2.12 changed frames per
+second** after reducing host observer and timer-admission costs. The timer
+period comes from the firmware. LG's manual lists the game and its controls
+without specifying frame rate, and physical-handset cadence remains unmeasured.
+[LG W5200 owner's manual, p. 81](https://gscs-b2c.lge.com/open/downloadFile?fileId=KROWM000022791.pdf#page=194)
 
 The original investigation found two compounding costs: the former 100 Hz
 host timer stretched the firmware's delays, and rendering/MMIO plus callback
 scheduling added time before the game registered its next timer.
+
+## Stone Axe follow-up, 2026-12-30
+
+An initial 12-second active Stone Axe profile spent 10.35 seconds in Unicorn
+execution itself and 1.26 seconds in the two Python MMIO write callbacks,
+including 53,895 architectural stores. Capturing 13 LCD frames took 83 ms in
+total. Separate exact-address code hooks add lookup work inside Unicorn even
+when their Python callbacks never run. Enabling the existing native dispatcher
+first raised an unprofiled 20-second sample from 1.20 to 1.75 changed FPS.
+Coalescing the MMIO mappings alone showed no clear gain and was discarded.
+
+The LG runtime now groups long-lived exact-address observers using the shared
+[native dispatcher](../../shared/native-hooks.md#explicit-exact-address-dispatch).
+Boot and ABI hook precedence is preserved. Flash byte restoration uses
+one-shot Unicorn hooks, because enrolling a new dispatcher callback for every
+image store exhausted its lifetime capacity during one exploratory startup.
+The original hook implementation remains available with older helpers or the
+Python observer backend. Repeated LCD byte stores take a direct device path
+that preserves their byte shadows, counters, SIM observation and recent write
+records. First accesses, other widths and verbose diagnostics retain context.
+
+Once the original timer is ready, elapsed-time runs cap the CPU slice at
+10,000 instructions so the scheduler revisits tick delivery and safe-point
+admission sooner. The 100,000-instruction default still bounds deterministic
+work. Both timings execute the same original game and use its existing
+54-tick stage-one delay at `650/3` Hz.
+
+Two 20-second stage-one samples per mode ran headlessly on the same Windows
+host with Unicorn 2.1.4, CPython 3.15.2 with JIT enabled, fresh NVRAM and frame
+dumps enabled. Both modes included the direct device path. The comparison
+changed only the code observer dispatch and elapsed-time slice bound.
+
+| Observer and elapsed-time slice | Changed LCD FPS, median (range) | Median update interval across runs |
+| --- | ---: | ---: |
+| Separate hooks, 100,000 instructions | 1.40 (1.25–1.55) | 682 ms |
+| Native dispatcher, 10,000 instructions | 2.12 (1.95–2.30) | 452 ms |
+
+All four samples stayed in the original active game state and reached their
+sample length without a diagnostic. The update interval still includes guest
+drawing and LCD transfers, safe timer delivery and host execution. The result
+leaves a gap to the delay-only 4.01 updates/s estimate for this stage.
+The median rearm-to-next-update interval fell from 402 to 260 ms. The median
+update-to-rearm interval fell from 278 to 193 ms.
+The final 12-second profile processed 90,226 architectural stores over 22
+updates. The device write method averaged 7.2 µs per call, down from 10.7 µs
+in the initial profile. Unicorn execution still accounted for 8.58 seconds of
+that profile. Corsair also reached its original stage-one gameplay and
+produced 27 changed frames in a separate 15-second smoke run.
+An active Stone Axe save replayed for 370 deterministic slices with both hook
+backends. The five LCD hashes and their slice numbers, four completed
+directional key callbacks, RAM, NOR, banked CPU state and device state matched.
+The focused regression passed 577 cases with `W5200_FIRMWARE` set to the
+external V309 image. Six Python observer variants skipped native-only cases,
+and eight Alcatel cases were deselected.
+Profiles, per-frame timings and navigation receipts are in the ignored
+`artifacts/devices/lg-w5200/stone-axe-performance/` directory.
 
 ## Implemented correction
 
@@ -174,10 +230,12 @@ contains captures and local test state and should remain ignored.
 # Repeat with --game stone-axe.
 ```
 
-`--seconds` sets the active sample length, `--startup-budget` bounds navigation,
-`--quantum` changes host slicing for diagnosis, and `--no-dump` disables routine
-numbered frame saves. `--profile` writes `profile.pstats` and adds overhead;
-do not compare a profiled FPS result directly with an unprofiled run. A run
+The source benchmark sends mapped key transitions headlessly. `--seconds`
+sets the active sample length, `--startup-budget` bounds navigation, and
+`--no-dump` disables routine numbered frame saves. Pass `--separate-code-hooks`
+and `--quantum 100000` to reproduce the follow-up comparison mode. Omitting both
+options uses production defaults. `--profile` writes `profile.pstats` for
+hotspot attribution and adds overhead to the measured frame intervals. A run
 that leaves active gameplay reports that shorter window explicitly. A timeout,
 diagnostic, or fewer than five observed updates/changed frames exits nonzero.
 

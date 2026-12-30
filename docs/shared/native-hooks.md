@@ -264,9 +264,11 @@ for the device predicates and validation scope.
 observer before later ordinary code observers. Exact `UC_HOOK_CODE` registrations
 with equal integer `begin`/`end` addresses use a native address lookup,
 preserving the original Python callbacks, user data and registration order at
-each PC. Other ranges and hook types still use Unicorn. OT-715 opts in;
-LG W5200 and bare cores retain the default separate registrations. OT-715's
-`sparse_code_hooks=False` constructor option permits a controlled comparison.
+each PC. Other ranges and hook types still use Unicorn. OT-715 and LG W5200
+opt in. LG installs the dispatcher after its early boot and ABI observers and
+uses separate one-shot Unicorn hooks to restore image bytes after flash stores.
+Bare cores default to separate registrations. Both models accept
+`sparse_code_hooks=False` in the constructor for comparisons.
 The optional `phoneemu_sparse_code_hash_size/filter` extension keeps the
 original sparse-state ABI1 prefix and sorted-table exports intact. New helpers
 use 2,048 buckets for at most 1,024 full-width keys, with bounded linear collision

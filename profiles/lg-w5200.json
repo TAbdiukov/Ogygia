@@ -45,6 +45,7 @@
   },
   "scheduler": {
     "quantum": 100000,
+    "realtime_quantum": 10000,
     "stack_alignment": 8,
     "max_quanta": 2000
   },

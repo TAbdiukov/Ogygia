@@ -1,6 +1,6 @@
 """Measure original Corsair/Stone Axe gameplay with an external W5200 image.
 
-SDL dummy events use the production keypad mapping. Read-only hooks observe
+Headless key transitions use the production keypad mapping. Read-only hooks observe
 native game state, timer requests, updates, and LCD flushes. Firmware and guest
 state are never patched. --tick-hz is an explicit diagnostic clock override;
 the emulator's default remains unchanged. See docs/devices/lg-w5200/game-timing.md.
@@ -9,31 +9,26 @@ import argparse
 import cProfile
 import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import statistics
 import sys
 import time
 
-os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from unicorn import UC_HOOK_CODE
 from w5200.config import load_config
 from w5200.timing import normalize_tick_hz
-from w5200.display import PygameUI
+from w5200.input import PhysicalKeyMap, scancode_names
 from w5200.machine import Machine
 from w5200.trace import Trace
 
 GAMES = {
-    "corsair": dict(id=3, key="KP9", phase_address=0x080165AA, active_phase=4,
+    "corsair": dict(id=3, key="Numpad9", phase_address=0x080165AA, active_phase=4,
                     stage_address=0x080165AB, speed_table=0x0142822C, confirms=3),
-    "stone-axe": dict(id=1, key="KP4", phase_address=0x08016548, active_phase=2,
+    "stone-axe": dict(id=1, key="Numpad4", phase_address=0x08016548, active_phase=2,
                       stage_address=0x0801654B, speed_table=0x0141A180, confirms=2),
 }
-KEY_CODES = {"F1": 23, "KP1": 8, "KP8": 11, "KP9": 16, "KP4": 7,
-             "KP7": 6, "RETURN": 24}
 
 
 def median_interval(rows):
@@ -51,11 +46,13 @@ def main():
     parser.add_argument("--startup-budget", type=float, default=100)
     parser.add_argument("--tick-hz", type=normalize_tick_hz, default=None,
                         help="Diagnostic override; otherwise use the production clock")
-    parser.add_argument("--quantum", type=int, default=100000)
+    parser.add_argument("--quantum", type=int, help="Override both CPU slice bounds for comparison")
+    parser.add_argument("--separate-code-hooks", action="store_true",
+                        help="Use separate Unicorn code hooks for comparison")
     parser.add_argument("--no-dump", action="store_true", help="Disable routine numbered frame dumps")
     parser.add_argument("--profile", action="store_true", help="Profile the sample (adds overhead)")
     args = parser.parse_args()
-    if min(args.seconds, args.startup_budget, args.quantum) <= 0:
+    if min(args.seconds, args.startup_budget) <= 0 or (args.quantum is not None and args.quantum <= 0):
         parser.error("Durations, clock frequency, and quantum must be positive")
     args.output.mkdir(parents=True, exist_ok=True)
     state_path = args.output / "w5200.nv"
@@ -69,11 +66,13 @@ def main():
     config["nvram"].update(path=str(state_path), fresh=not bool(args.nvram))
     if args.tick_hz is not None:
         config["timer"]["tick_hz"] = args.tick_hz
-    config["scheduler"]["quantum"] = args.quantum
+    if args.quantum is not None:
+        config["scheduler"].update(quantum=args.quantum, realtime_quantum=args.quantum)
     config["display"]["dump_frames"] = not args.no_dump
     trace = Trace(args.output, "key,lcd")
-    machine = Machine(args.firmware, config, trace)
-    ui = PygameUI(machine.display, config["input"], config)
+    machine = Machine(args.firmware, config, trace, sparse_code_hooks=not args.separate_code_hooks)
+    keymap = PhysicalKeyMap(config["input"])
+    scans = scancode_names()
     game = GAMES[args.game]
     start = time.perf_counter()
     events, frames, steps, quantum_ms = [], [], [], []
@@ -82,7 +81,7 @@ def main():
     profile = None
     reason, error = "startup_budget", None
     release = pending = ready_at = None
-    keys = ["F1", "KP1", "KP8", game["key"], "KP7"] + ["RETURN"] * game["confirms"]
+    keys = ["F1", "Numpad1", "Numpad8", game["key"], "Numpad7"] + ["Enter"] * game["confirms"]
 
     def phase():
         return machine.read(game["phase_address"], 1)[0]
@@ -135,7 +134,7 @@ def main():
     try:
         while True:
             before = time.perf_counter()
-            machine.run(1, ui=ui, realtime=True)
+            machine.run(1, realtime=True)
             quantum_ms.append((time.perf_counter() - before) * 1000)
             now = time.perf_counter() - start
             if sample_start is not None:
@@ -149,8 +148,7 @@ def main():
             if now >= args.startup_budget:
                 raise RuntimeError("Original game did not reach active gameplay within the startup budget")
             if release and now >= release[1]:
-                ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYUP, scancode=release[0],
-                                                   key=ui.pg.K_z, unicode=""))
+                machine.queue_key(*keymap.transition(release[0], 0))
                 release = None
             if ready_at is None:
                 if (machine.sim.firmware_ready and machine.network.registered
@@ -179,12 +177,12 @@ def main():
                 print("GAME_SAMPLE", args.game, "active phase", phase(), flush=True)
                 continue
             key = keys[len(steps)]
-            code = KEY_CODES[key]
+            scan = scans[key]
+            code = keymap.by_scancode[scan].firmware_code
             descriptor = machine.u32(0x08141A48 + 8 * code)
             if not descriptor or machine.read(descriptor, 2) != code.to_bytes(2, "little"):
                 continue
-            scan = getattr(ui.pg, "KSCAN_" + key)
-            ui.pg.event.post(ui.pg.event.Event(ui.pg.KEYDOWN, scancode=scan, key=ui.pg.K_z, unicode="z"))
+            machine.queue_key(*keymap.transition(scan, 1))
             pending = dict(key=key, seconds=now, callbacks=machine.callbacks.completed_keys)
             release = (scan, now + 0.1)
     except Exception as exc:
@@ -218,10 +216,9 @@ def main():
                       steps=steps, events=events, frames=frames, quantum_ms=quantum_ms,
                       host_clock=machine.host_clock.snapshot(), callbacks=machine.callbacks.snapshot(),
                       native_hooks=machine.cpu.native_hooks.snapshot(), milestones=machine.milestones,
-                      input="simulated SDL scancodes; original game ID and active phase verified")
+                      input="headless mapped key transitions; original game ID and active phase verified")
         (args.output / "benchmark.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
         machine.audio.close()
-        ui.close()
         trace.close()
         print("GAME_RESULT", json.dumps(dict(reason=reason, error=error, metrics=metrics)), flush=True)
     return 0 if error is None and len(updates) >= 5 and metrics["changed_frames"] >= 5 else 1

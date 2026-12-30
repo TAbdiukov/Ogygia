@@ -33,6 +33,7 @@ def configuration(machine):
     for field in ('path', 'fresh', 'read_only'): config['nvram'].pop(field, None)
     config.pop('diagnostics', None)
     config.pop('at', None)
+    config['scheduler'].pop('realtime_quantum', None)
     for field in ('playback', 'volume', 'wav_dump'): config['audio'].pop(field, None)
     config.pop('display', None)
     config['input'].pop('bindings', None)
@@ -72,7 +73,8 @@ def construct(machine):
     config = copy.deepcopy(machine.config)
     config['nvram']['fresh'] = True
     trace = _TraceDirectory(machine.trace, Path(machine.trace.directory) / ('state-load-' + uuid.uuid4().hex[:12]))
-    return LGW5200Machine(machine.firmware.path, config, trace, machine.stop_at)
+    return LGW5200Machine(machine.firmware.path, config, trace, machine.stop_at,
+                         sparse_code_hooks=machine.cpu.native_hooks.sparse_code is not None)
 
 
 def prepare_memory(machine, manifest):

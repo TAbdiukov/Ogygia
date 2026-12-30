@@ -38,7 +38,7 @@ TIMER_SLOT_COUNT = 152
 
 class LGW5200Machine(CoreMachine):
     """W5200 firmware/RTOS and devices composed over the shared ARM core."""
-    def __init__(self, firmware, config, trace, stop_at=None):
+    def __init__(self, firmware, config, trace, stop_at=None, *, sparse_code_hooks=True):
         self.config,self.trace,self.stop_at=config,trace,stop_at
         super().__init__(hardware.cpu_model(config), reset_state=hardware.reset_state(config),
                          trace=trace, native_hooks=config['cpu']['native_hooks'],
@@ -95,6 +95,10 @@ class LGW5200Machine(CoreMachine):
         self.uc.hook_add(UC_HOOK_CODE,self.hle_hook,begin=0xFFFE0000,end=0xFFFFFFFF)
         hle_return=config["memory"]["hle_base"]
         self.uc.hook_add(UC_HOOK_CODE,self.hle_return,begin=hle_return,end=hle_return)
+        # Leave the preceding bootstrap and resident ABI hooks ahead of exact
+        # observers, including when an optional diagnostic site overlaps them.
+        if sparse_code_hooks:
+            self.cpu.native_hooks.enable_sparse_code_hooks(self.uc)
         self.uc.hook_add(UC_HOOK_CODE,self.continuation_hook,begin=self.continuation & ~3,end=self.continuation & ~3)
         for name,address in config["milestones"].items():
             self.uc.hook_add(UC_HOOK_CODE,lambda u,a,s,d,n=name:self.mark(n,pc=a),begin=address-self.firmware.payload_offset,end=address-self.firmware.payload_offset)
@@ -126,7 +130,10 @@ class LGW5200Machine(CoreMachine):
         self.flash_restores.append((address,original))
         if self.flash_restore_hook is None:
             following=self.cpu.reg(15)+(2 if self.cpu.cpsr&32 else 4)
-            self.flash_restore_hook=self.uc.hook_add(UC_HOOK_CODE,self.restore_image,begin=following,end=following)
+            # This one-shot hook is reinstalled for each image store. Keep it
+            # outside the bounded table of long-lived native observers.
+            self.flash_restore_hook = Uc.hook_add(
+                self.uc, UC_HOOK_CODE, self.restore_image, begin=following, end=following)
     def restore_image(self,uc,address,size,data):
         for where,original in self.flash_restores: self.write(where,original)
         self.flash_restores.clear()
@@ -504,6 +511,10 @@ class LGW5200Machine(CoreMachine):
             window_action=None
             try:
                 quantum=self.config["scheduler"]["quantum"]
+                if realtime and self.host_clock.armed:
+                    # Revisit elapsed time and callback admission between
+                    # shorter slices once the original software timer is live.
+                    quantum=min(quantum,self.config["scheduler"]["realtime_quantum"])
                 if (self.sim.active and self.sim.active["kind"] in ("rx","tx")) or self.sim.pending_tx or self.sim.card.rx:
                     quantum=min(quantum,self.config["sim"]["service_quantum"])
                 if realtime and self.milestones.get('task64_created') and self.callbacks.key_work_pending:

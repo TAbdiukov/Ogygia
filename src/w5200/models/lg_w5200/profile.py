@@ -11,7 +11,7 @@ DEFAULT = {
                "ram_size": 0x17A47C, "poison": 0xA5, "hle_base": 0x70000000, "hle_size": 0x10000,
                "sram_permissions": "rwx", "ram_permissions": "rwx", "image_permissions": "rwx", "shared": [[0x40000000, 0x5000]]},
     "diagnostics": {"rtos_detail": False},
-    "scheduler": {"quantum": 100000, "stack_alignment": 8, "max_quanta": 2000},
+    "scheduler": {"quantum": 100000, "realtime_quantum": 10000, "stack_alignment": 8, "max_quanta": 2000},
     "timer": {"callback": 0x1028991, "tick_hz": "650/3", "quanta_per_tick": 10, "enabled": True},
     "mmio": {"gpio_latches": True, "lcd_data_context": False, "native_audio_worker": True, "unsupported_smaf_failure": True, "null_text_store": True, "null_ringtone_store": True, "default": 0, "poll_limit": 10000, "shared_handshake": True, "dsp_init_completion": True, "defaults": {}, "clock_delay_reads": 2,
              "ranges": [[0x80450000,0x8000],[0x80460000,0x8000]], "pages": [0x10000000,0x18000000,0x20000000,0x80000000,0x80040000,0x80100000,
