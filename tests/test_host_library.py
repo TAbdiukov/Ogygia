@@ -1,5 +1,6 @@
 """Host menu and Player coverage with SDL's dummy video and audio drivers."""
 
+import json
 import os
 from pathlib import Path
 from time import monotonic, sleep
@@ -11,7 +12,6 @@ import pytest
 from phoneemu import dashboard, firmware_library, host_actions, player
 from phoneemu.dashboard_launch import (GATEWAY_SETTINGS, launch_arguments, launch_settings,
                                        save_launch_settings, selected_values)
-from phoneemu.device_definition import load_host_settings
 from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.host_startup import start_host_window
@@ -213,7 +213,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         key(reopened, sdl.K_F2)
         assert reopened.editing_launch[2] == {
             'sim': 'off', 'fast-nor': 'off', 'large-java-heap': 'on', 'startup-settings': 'original-always',
-            'screen_palette': DEVICE_DEFAULT,
+            'extra-openwave-heap': 'on',
             'enable-internet': False, 'wap-gateway': '127.0.0.1:9201', 'allow-nonloopback': False,
         }
         key(reopened, sdl.K_RIGHT)
@@ -224,7 +224,7 @@ def test_dashboard_saves_and_reloads_model_launch_overrides(sdl, monkeypatch, tm
         args = build_parser().parse_args([str(path), *command['arguments']])
         assert path == image and args.sim is False and args.fast_nor is False and args.large_java_heap is True
         assert args.startup_settings == 'original-always' and args.experimental_document_import is True
-        assert load_host_settings(card.device_id, overrides=args.host_set)['screen_palette'] == DEVICE_DEFAULT
+        assert args.extra_openwave_heap is True and not args.host_set
     finally:
         reopened.close()
 
@@ -256,12 +256,22 @@ def test_dashboard_ot715_sim_defaults_to_inserted_and_respects_saved_choices(tmp
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [
     ('lg-w5200', None, ('sim', 'screen_palette', 'enable-internet')),
     ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette', 'enable-internet')),
-    ('alcatel-ot208', 'Locked', ('screen_palette',)),
-    ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings', 'screen_palette')),
+    ('alcatel-ot756', None, ('sim', 'fast-nor', 'large-java-heap', 'extra-openwave-heap',
+                            'startup-settings', 'enable-internet')),
+    ('alcatel-ot208', 'Locked', ()),
+    ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings')),
 ])
 def test_dashboard_offers_only_supported_launch_settings(device_id, variant, names):
     source = FirmwareSource(Path('firmware.bin'), device_id, device_id, variant=variant)
     assert tuple(option.name for option in launch_settings(source)) == names
+
+
+@pytest.mark.parametrize('device_id', ('alcatel-ot756', 'alcatel-ot208'))
+def test_dashboard_ignores_old_palette_choices_on_color_lcds(tmp_path, device_id):
+    source = FirmwareSource(tmp_path / 'firmware.bin', device_id, device_id, variant='Unlocked')
+    path = tmp_path / 'launch-settings.json'
+    path.write_text(json.dumps({device_id: {'screen_palette': 'green'}}), encoding='utf-8')
+    assert launch_arguments(path, source) == launch_arguments(tmp_path / 'missing.json', source)
 
 
 def test_dashboard_opens_folder_before_launching_a_file(sdl, monkeypatch, tmp_path):

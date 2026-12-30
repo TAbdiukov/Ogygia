@@ -33,6 +33,8 @@ def build_parser():
                         help='Complete eligible NOR operations at the writer status poll (default: enabled)')
     parser.add_argument('--large-java-heap', action=argparse.BooleanOptionalAction, default=None,
                         help='Give JBlend a dedicated 4 MiB launch buffer (default: disabled)')
+    parser.add_argument('--extra-openwave-heap', action=argparse.BooleanOptionalAction, default=None,
+                        help='Give Openwave an extra 1 MiB for browser allocations (default: disabled)')
     parser.add_argument('--experimental-document-import', action=argparse.BooleanOptionalAction,
                         default=DOCUMENT_IMPORT_DEFAULT,
                         help='Allow HTML documents in the windowed Send file action (default: enabled)')
@@ -211,6 +213,8 @@ def _main(argv=None, *, observer_factory=None, diagnostic_profile=False):
             profile_overrides['fast_nor'] = args.fast_nor
         if args.large_java_heap is not None:
             profile_overrides['large_java_heap'] = args.large_java_heap
+        if args.extra_openwave_heap is not None:
+            profile_overrides['large_openwave_heap'] = args.extra_openwave_heap
         profile = profile_loader(args.config, **profile_overrides)
         startup_mode = args.startup_settings or (
             startup_settings.load_preferences(preferences) if preferences is not None

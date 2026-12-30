@@ -23,7 +23,7 @@ from .jpeg_abi import APIS as JPEG_IMPORT_SITES
 from .nor_byte_tail import CASES as NOR_BYTE_TAIL_CASES, NorByteTail
 from .nor_property import NorPropertyService, SITE as NOR_PROPERTY_SITE
 from .runtime_overlay import map_overlay
-from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget, java_heap
+from . import debug_channel, card_channel_pulse, ui_leaf_type, image_widget, java_heap, openwave_heap
 
 ROM_BASE, ROM_OFFSET, ROM_SIZE = 0x03800000, 0x800000, 0x800000
 LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
@@ -117,8 +117,7 @@ class OT756Machine(CoreMachine):
         if self.profile.large_java_heap:
             java_heap.install(self)
         if self.profile.large_openwave_heap:
-            from .openwave_heap import REGION
-            self.memory.map(REGION)
+            openwave_heap.install(self)
 
     def set_fast_nor(self, enabled):
         """Change future flash polls at a host boundary without resetting the guest."""

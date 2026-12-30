@@ -42,15 +42,18 @@ def launch_settings(source):
                                       ((None, 'Machine default (On)'), ('on', 'On'), ('off', 'Off'))))
         settings.append(LaunchSetting('large-java-heap', 'Larger Java heap',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
+        settings.append(LaunchSetting('extra-openwave-heap', 'Extra Openwave heap',
+                                      ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
     elif device == 'alcatel-ot715':
         settings.append(LaunchSetting('cyberpoint', 'Cyberpoint',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
     if device != 'lg-w5200' and not locked:
         settings.append(LaunchSetting('startup-settings', 'Startup optimizations',
                                       ((None, 'Use phone preference'), *zip(MODES, MODE_LABELS))))
-    settings.append(LaunchSetting('screen_palette', 'Screen palette',
-                                  ((None, 'Use phone preference'), (DEVICE_DEFAULT, 'Device default'),
-                                   *((name, colors[0]) for name, colors in SCREEN_PALETTES.items()))))
+    if device in ('lg-w5200', 'alcatel-ot715'):
+        settings.append(LaunchSetting('screen_palette', 'Screen palette',
+                                      ((None, 'Use phone preference'), (DEVICE_DEFAULT, 'Device default'),
+                                       *((name, colors[0]) for name, colors in SCREEN_PALETTES.items()))))
     if device in ('lg-w5200', 'alcatel-ot715', 'alcatel-ot756'):
         settings.append(LaunchSetting('enable-internet', 'Enable Internet at startup', checkbox=True))
     return tuple(settings)

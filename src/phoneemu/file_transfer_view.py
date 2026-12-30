@@ -2,7 +2,8 @@
 from dataclasses import dataclass
 
 
-STAGES = ('queue', 'waiting', 'sending', 'cleanup', 'verifying', 'installing', 'done', 'cancelled', 'error')
+STAGES = ('queue', 'waiting', 'sending', 'cleanup', 'verifying', 'finalizing',
+          'installing', 'done', 'cancelled', 'error')
 TERMINAL = ('done', 'cancelled', 'error')
 ALIASES = {'processing': 'cleanup', 'verification': 'verifying', 'install': 'installing',
            'complete': 'done', 'failed': 'error', 'rejected': 'error',
@@ -29,6 +30,7 @@ class TransferView:
     storage_phase: str
     queue_check: bool
     queue_length: int | None
+    finalize_step: bool
     durable: bool
     java: bool
     java_install_requested: bool
@@ -67,6 +69,7 @@ class TransferView:
             _text(progress.get('storage_phase')),
             progress.get('queue_check') is True,
             _count(queue) if type(queue) is int else None,
+            progress.get('finalize_step') is True,
             progress.get('durable') is True,
             progress.get('java') is True or filename.lower().endswith('.jar'),
             progress.get('java_install_requested') is True, progress.get('installation_accepted') is True,
@@ -98,6 +101,7 @@ class TransferView:
         return {'queue': 'Waiting for an empty storage queue',
                 'waiting': 'Preparing the transfer', 'sending': 'Sending to the phone',
                 'cleanup': 'Processing phone storage', 'verifying': 'Verifying the file',
+                'finalizing': 'Finalizing storage',
                 'installing': 'Requesting installation'}[self.stage]
 
     @property
@@ -115,6 +119,7 @@ class TransferView:
                 'sending': 'Accepted bytes are still being processed by the phone. They are not yet confirmed as saved.',
                 'cleanup': 'The phone is committing files and cleaning up its storage. This can take some time.',
                 'verifying': 'Reading the file back through the phone and checking its contents.',
+                'finalizing': 'Waiting for the phone to commit the verified file.',
                 'installing': 'The phone must accept the original installation request.',
                 'done': 'The phone saved the file and its contents were verified.' if self.durable else 'Waiting for storage confirmation.',
                 'cancelled': 'Sending stopped.',
@@ -129,6 +134,8 @@ class TransferView:
             completed.update(('sending', 'cleanup', 'verifying'))
         if self.durable:
             completed.update(('sending', 'cleanup', 'verifying'))
+        if self.durable or self.java_install_requested:
+            completed.add('finalizing')
         if self.verification_complete:
             completed.add('verifying')
         if self.installed:
@@ -138,6 +145,8 @@ class TransferView:
         rows = [('sending', 'Send'), ('cleanup', 'Storage'), ('verifying', 'Verify')]
         if self.queue_check:
             rows.insert(0, ('queue', 'Queue'))
+        if self.finalize_step:
+            rows.append(('finalizing', 'Commit'))
         if self.java:
             rows.append(('installing', 'Install'))
         active_step = ('sending' if self.queue_check and 'queue' in completed and self.stage == 'waiting'
@@ -184,12 +193,13 @@ class TransferView:
         if self.fraction is not None:
             return ('Sending' if self.stage == 'sending' else 'Verifying') + f' {self.fraction:.0%}'
         return {'waiting': 'Waiting for phone', 'cleanup': 'Storage cleanup',
+                'finalizing': 'Finalizing storage',
                 'installing': 'Requesting install'}.get(self.stage, 'Transfer progress')
 
     @property
     def storage_status(self):
         if self.stage == 'cleanup' and self.storage_percent is not None:
-            return f'{self.storage_phase} · ≈{self.storage_percent}%'
+            return f'{self.storage_phase} · ~{self.storage_percent}%'
         if self.stage not in ('waiting', 'cleanup') or self.storage_commits is None:
             return None
         count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
@@ -327,6 +337,8 @@ class FileTransferPanel:
                 label = 'Sending stopped'
             elif view.stage == 'queue':
                 label = 'Waiting for queue 0'
+            elif view.stage == 'finalizing':
+                label = 'Waiting for final storage commits'
             elif view.storage_status is not None:
                 label = view.storage_status
             elif view.installed:

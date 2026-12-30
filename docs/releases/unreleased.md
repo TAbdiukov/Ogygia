@@ -9,6 +9,8 @@ Changes since [v0.4.0](v0.4.0.md).
   include the build and firmware identity, the error and its causes, the
   active settings and CPU registers, and recent execution and bus activity.
   Ogygia prints the saved path. [Crash report guide](../shared/artifacts.md#crash-reports)
+- **Color displays.** The OT-756 and OT-208 launch settings omit LCD palette
+  choices. Dashboard preview palettes remain available for monochrome phones.
 
 ## LG W5200
 
@@ -26,6 +28,24 @@ Changes since [v0.4.0](v0.4.0.md).
   [Internet setup](../devices/lg-w5200/README.md#internet) · [Transport evidence](../devices/lg-w5200/wap.md)
 
 ## Alcatel OT-756
+
+- **Post-Home storage.** The window and console show the elapsed quanta and
+  queue length against a typical 30,000–50,000-quanta range. Reporting continues
+  until the queue reaches zero.
+  [Boot progress and gauges](../devices/alcatel-ot756/console-progress.md)
+- **Extra Openwave heap.** Add 1 MiB to the browser allocator with
+  **Emulation → Hacks → Extra Openwave heap**, the Dashboard launch settings,
+  or `--extra-openwave-heap`. The in-window toggle restarts the phone to apply
+  the setting. It can be combined with Fast NOR and the larger JBlend heap.
+  [Configuration](../devices/alcatel-ot756/README.md#controls-and-host-features)
+- **Upload progress.** Estimated storage percentages use a visible tilde.
+  A **Commit** step shows the final storage drain after byte verification.
+  Java installation and its saved-file check stay under **Install**.
+  [File transfer](../devices/alcatel-ot756/file-transfer.md)
+
+## Research
+
+### Alcatel OT-756
 
 - **Repeatable Openwave upload test.** The U4 campaign now starts from a
   post-reboot save that contains the installed JAR in committed NOR and

@@ -50,6 +50,7 @@ KEY_LABELS = {
 }
 FAST_NOR_ACTIONS = {'enable_fast_nor_requested': True, 'disable_fast_nor_requested': False}
 JAVA_HEAP_ACTIONS = {'enable_java_heap_requested': True, 'disable_java_heap_requested': False}
+OPENWAVE_HEAP_ACTIONS = {'enable_openwave_heap_requested': True, 'disable_openwave_heap_requested': False}
 DOCUMENT_FILE_PATTERN = ' '.join('*' + suffix.lower() for suffix in DOCUMENT_FORMATS)
 FILE_TYPES = (
     ('Phone files', PHONE_FILE_TYPES[0][1] + ' ' + DOCUMENT_FILE_PATTERN),
@@ -114,7 +115,10 @@ OT756_WINDOW = PhoneWindowSpec(
     hack_options=(PhoneHackOption('fast_nor', 'Fast NOR',
                                  'enable_fast_nor_requested', 'disable_fast_nor_requested'),
                   PhoneHackOption('large_java_heap', 'Larger Java heap',
-                                  'enable_java_heap_requested', 'disable_java_heap_requested')),
+                                  'enable_java_heap_requested', 'disable_java_heap_requested'),
+                  PhoneHackOption('large_openwave_heap', 'Extra Openwave heap',
+                                  'enable_openwave_heap_requested', 'disable_openwave_heap_requested',
+                                  requires_restart=True)),
     direction_keys=('up', 'right', 'down', 'left'),
     help_text='Arrows: move | Enter: OK | Backspace: C | F10: Accept | F11: Deny',
 )
@@ -148,6 +152,7 @@ class OT756Window(SharedPhoneWindow):
             self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
             self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
             self.set_hack_enabled('large_java_heap', machine.profile.large_java_heap)
+            self.set_hack_enabled('large_openwave_heap', machine.profile.large_openwave_heap)
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
             self.native_errors = NativeErrorObserver(machine)
@@ -296,7 +301,7 @@ class OT756Window(SharedPhoneWindow):
                 self.apply_state_slot_selection(command[1])
             elif action in ('save_state', 'next_state_slot', 'load_state', 'reset'):
                 self._action = action + '_requested'
-            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS:
+            elif action in FAST_NOR_ACTIONS or action in JAVA_HEAP_ACTIONS or action in OPENWAVE_HEAP_ACTIONS:
                 self._action = action
             elif action == 'optimization_apply':
                 self._optimization_request = command[1]
@@ -350,6 +355,7 @@ class OT756Window(SharedPhoneWindow):
         self.set_sim_state(machine.sim_card.inserted, machine.sim_card.operator_name)
         self.set_hack_enabled('fast_nor', machine.profile.fast_nor)
         self.set_hack_enabled('large_java_heap', machine.profile.large_java_heap)
+        self.set_hack_enabled('large_openwave_heap', machine.profile.large_openwave_heap)
         if cleanup_error is not None:
             raise cleanup_error
 

@@ -217,18 +217,19 @@ class NativeFileTransfer:
                    active=self.busy, can_cancel=self.can_cancel,
                    stage='queue' if waiting_for_queue else 'waiting',
                    queue_check=request['queue_check'], queue_length=self._queue_length,
+                   finalize_step=True,
                    detail=('Use Hide if needed. ' + UPLOAD_GUIDANCE),
                    error=None, rejected=False, completed=[])
         if receipt:
             row.update({key: receipt[key] for key in ('accepted', 'verified', 'verification_complete',
                 'durable', 'java_install_requested', 'installed', 'error', 'rejected') if key in receipt})
             if receipt.get('java_install_requested'):
-                row['completed'] = ['sending', 'cleanup', 'verifying']
+                row['completed'] = ['sending', 'cleanup', 'verifying', 'finalizing']
         if workflow is not None:
             row.update(accepted=size, verified=size, verification_complete=True,
                        java_install_requested=True, durable=True, stage='installing',
                        installation_accepted=workflow['phase'] == 'verifying',
-                       completed=['sending', 'cleanup', 'verifying'],
+                       completed=['sending', 'cleanup', 'verifying', 'finalizing'],
                        detail='The phone is processing the app. Respond to any installation question on the phone.')
         if w is not None:
             phase = w['phase']
@@ -238,7 +239,10 @@ class NativeFileTransfer:
                        stage='sending', detail='The phone is accepting file data.')
             if w['offset'] == size or w['request']['verify_only']:
                 row['completed'] = ['sending']
-            if phase in STORAGE_PHASES:
+            if row['verification_complete'] and (phase == 'verify_close' or phase in STORAGE_PHASES):
+                row.update(stage='finalizing', completed=['sending', 'cleanup', 'verifying'],
+                           detail='All bytes verified. Waiting for the phone to finish its final storage work.')
+            elif phase in STORAGE_PHASES:
                 busy = w.get('last_flush_busy') or 0
                 reclaiming = bool(busy & 1 or self._reclaim in RECLAIM_ACTIVE)
                 detail = ('The phone is reclaiming flash space and saving queued changes.'
@@ -262,15 +266,17 @@ class NativeFileTransfer:
                     commits = w['create_nor_count']-w['storage_start']
                     row.update(detail='The phone is finishing earlier storage work before opening the file.',
                                storage_commits=commits//64*64)
-            elif phase in ('verify_lookup', 'verify_open', 'read', 'verify_close'):
+            elif phase in ('verify_lookup', 'verify_open', 'read'):
                 row.update(stage='verifying', completed=['sending', 'cleanup'],
                            detail='Reading back the original bytes and checking the end of the file.')
             elif phase == 'java_install':
                 row.update(stage='installing', durable=True,
-                           completed=['sending', 'cleanup', 'verifying'],
+                           completed=['sending', 'cleanup', 'verifying', 'finalizing'],
                            detail='Sending the installation request to the phone’s Java service.')
             if post_install:
-                row['detail'] = 'The app was accepted. '+row['detail']+' Keep the phone running.'
+                row.update(stage='installing', verified=size, verification_complete=True,
+                           completed=['sending', 'cleanup', 'verifying', 'finalizing'],
+                           detail='The app was accepted. The phone is confirming that it was saved.')
             if w.get('error'):
                 row.update(rejected=w.get('rejected', False),
                            detail=w['error']+' The phone is closing the file and finishing storage cleanup.')

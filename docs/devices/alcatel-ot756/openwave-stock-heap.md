@@ -42,6 +42,20 @@ body at `0x0400000C`, immediately after the allocator header. The original
 browser then sent it and displayed the receiver reply.
 [Loopback delivery evidence](bearer-adapter-results.md#u4-installed-jar-delivery)
 
+## Enabling the extra heap
+
+Use **Emulation → Hacks → Extra Openwave heap** to apply the setting with a
+phone reboot. The Dashboard launch settings and `--extra-openwave-heap` set it
+before boot. The original auxiliary registration at `0x03ECBA90` links the
+extra extent at its native return. Registering the main heap again retires
+the old extension with its original handle table.
+
+The Openwave arena occupies `0x04000000–0x040FFFFF`. The larger JBlend arena
+occupies `0x03400000–0x037FFFFF`. Fast NOR controls completion timing in the
+flash writer. These three options can be used together. Changing the
+Openwave option through the phone window starts a new heap on reboot.
+Save states require a matching Openwave option.
+
 ## What the sizes establish
 
 For these requests a payload of `n` bytes needs a block of

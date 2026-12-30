@@ -14,7 +14,7 @@ CODE=((HOME_27,0x17C,'0c3d34342a11f05fcf4f0063a3a390fd3edfa5512d2f40c0ad0a2d8a4d
       (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'))
 _REPORTERS=WeakKeyDictionary()
 BOOT_QUANTA_ESTIMATE=70000
-POST_HOME_QUANTA_ESTIMATE = 30000
+POST_HOME_QUANTA_RANGE = '30000–50000'
 REPORT_STEP = 5000
 QUEUE_SAMPLE_QUANTA = 128
 CAMERA_SAMPLE_QUANTA = 32
@@ -224,7 +224,7 @@ class BootProgress:
         elif quanta >= self.next_storage_step:
             self.next_storage_step = self.home_at + (elapsed // REPORT_STEP + 1) * REPORT_STEP
             count = 'unavailable' if queue is None else str(queue)
-            self._notice(f'Post-Home storage: +{elapsed}/~{POST_HOME_QUANTA_ESTIMATE} quanta · queue {count}')
+            self._notice(f'Post-Home storage: +{elapsed} quanta (typ. {POST_HOME_QUANTA_RANGE}) · queue {count}')
 
     def _close_hooks(self):
         m = self.machine()

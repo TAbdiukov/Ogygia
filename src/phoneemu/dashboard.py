@@ -135,6 +135,8 @@ class Dashboard(LibraryWindow):
         card = self.selected_card()
         if card is not None:
             settings = launch_settings(card)
+            if not settings:
+                return
             values = selected_values(self.launch_settings_path, card)
             self.saved_gateway = None
             if 'enable-internet' in values:
@@ -235,7 +237,8 @@ class Dashboard(LibraryWindow):
         menus = {'File': [('Open firmware folder…', self.choose_directory),
                           ('Open firmware file…', self.open_firmware),
                           ('Run selected firmware', self.launch_selected if self.cards else None),
-                          ('Launch settings…', self.edit_launch_settings if self.cards else None),
+                          ('Launch settings…', self.edit_launch_settings
+                           if self.cards and launch_settings(self.selected_card()) else None),
                           ('Refresh', self.refresh),
                           ('Quit', lambda: setattr(self, 'closed', True))], 'Screen': ()}
         if any(card.device_id in self.media_devices for card in self.cards):
@@ -344,8 +347,9 @@ class Dashboard(LibraryWindow):
             return
         self.button(pg.Rect(27, actions_y, 116, 34), 'Run selected', self.launch_selected,
                     primary=True, font=self.menu_font)
-        self.button(pg.Rect(153, actions_y, 137, 34), 'Launch settings…', self.edit_launch_settings,
-                    font=self.menu_font)
+        if launch_settings(self.selected_card()):
+            self.button(pg.Rect(153, actions_y, 137, 34), 'Launch settings…', self.edit_launch_settings,
+                        font=self.menu_font)
         cards_top = actions_y + 44
         gap, card_height = 14, 224
         columns = self.columns = min(4, max(1, (width - 36) // 218))

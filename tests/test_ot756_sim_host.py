@@ -11,10 +11,10 @@ from ot756.profile import load_runtime_profile
 from test_ot756_machine import firmware  # noqa:F401
 
 
-def host_machine(inserted=False, *, fast_nor=None):
+def host_machine(inserted=False, *, fast_nor=None, large_openwave_heap=None):
     keys = SimpleNamespace(set_host_key=lambda *args: None,
                            release_host_contacts=lambda: None)
-    return SimpleNamespace(profile=load_runtime_profile(fast_nor=fast_nor),
+    return SimpleNamespace(profile=load_runtime_profile(fast_nor=fast_nor, large_openwave_heap=large_openwave_heap),
         sim_card=SimpleNamespace(inserted=inserted, operator_name='OT756 Lab'),
         board=SimpleNamespace(keypad=keys, lcd=SimpleNamespace(projection=lambda: {'available': False})),
         trace=lambda *args, **kwargs: None)
@@ -81,10 +81,26 @@ def test_document_import_is_available_through_the_chooser_without_a_hack(window)
     ui, pg = window, window.pg
     post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
     post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
-    assert set(ui.hack_items) == {'fast_nor', 'large_java_heap'}
+    assert set(ui.hack_items) == {'fast_nor', 'large_java_heap', 'large_openwave_heap'}
+    assert 'screen' not in ui.menu_tabs
     assert '*.xhtml' in dict(ui.spec.file_transfer_types)['HTML documents (beta)']
     ui.rebind(host_machine())
     assert '*.xhtml' in dict(ui.spec.file_transfer_types)['HTML documents (beta)']
+
+
+@pytest.mark.parametrize('enabled,action', [
+    (False, 'enable_openwave_heap_requested'), (True, 'disable_openwave_heap_requested')])
+def test_openwave_heap_hack_requests_reboot_and_reflects_current_profile(window, enabled, action):
+    ui, pg = window, window.pg
+    ui.rebind(host_machine(large_openwave_heap=enabled))
+    assert ui.hack_enabled['large_openwave_heap'] is enabled
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=ui.menu_button.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=ui.menu_button.center)
+    item = ui.hack_items['large_openwave_heap']
+    post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=item.center)
+    post(ui, pg.MOUSEBUTTONUP, button=1, pos=item.center)
+    assert ui.restart_requested == action and ui.take_action() == action
+    assert ui.hack_enabled['large_openwave_heap'] is enabled
 
 
 @pytest.mark.parametrize('operation', ['import_nvram', 'export_nvram', 'delete_nvram'])

@@ -66,7 +66,12 @@ def stage_jar(h):
         chunk = payload[offset:offset+512]
         returned(h, count=len(chunk), data=chunk)
     returned(h, count=0)
+    assert h.s.progress['stage'] == 'finalizing'
     returned(h)
+    assert h.s.progress['stage'] == 'finalizing'
+    assert {'sending', 'cleanup', 'verifying'} <= set(h.s.progress['completed'])
+    assert 'storage_percent' not in h.s.progress
+    assert not h.s.progress['durable']
     drain_idle(h)
     assert h.s.active['phase'] == 'java_install'
     assert h.observer_calls == [(FID, 90)]
@@ -92,6 +97,8 @@ def begin_post_verification(h):
     h.m.pending = None
     h.s.after_run(h.s._begin_token)
     assert h.s.active['phase'] == 'flush_query'
+    assert h.s.progress['stage'] == 'installing'
+    assert h.s.progress['verified'] == len(h.payload)
 
 
 def read_post_verification(h):

@@ -1,4 +1,5 @@
 """OT756 graphical session; guest work and clocks stay model-owned."""
+from dataclasses import replace
 from functools import partial
 import time
 
@@ -11,7 +12,7 @@ from phoneemu.savestates import SlotStore
 
 from . import boot_progress, java_exceptions, startup_settings
 from .file_transfer import DOCUMENT_IMPORT_DEFAULT, NativeFileTransfer
-from .window import FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OT756Window, report_error
+from .window import FAST_NOR_ACTIONS, JAVA_HEAP_ACTIONS, OPENWAVE_HEAP_ACTIONS, OT756Window, report_error
 from .wap_udp import (LOOPBACK_RECEIVER, GatewayProbe, WapUdp, endpoint,
                       load_gateway_preferences, save_gateway_preferences)
 
@@ -276,6 +277,7 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                     selection = (startup_settings.validate_mode(ui.take_optimization_request())
                                  if action == 'optimization_apply_requested' else None)
                     optimization_restart = startup_settings.restarts_now(selection)
+                    openwave_restart = action in OPENWAVE_HEAP_ACTIONS
                     if action == 'export_nvram_requested':
                         from phoneemu.nvram import export_nvram
                         path = export_nvram(machine, ui.take_nvram_path(),
@@ -314,18 +316,16 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                         ui.set_notice('Saved optimization mode for future startups.')
                     elif (action in ('reset_requested', 'insert_sim_requested', 'eject_sim_requested',
                                      'import_nvram_requested', 'delete_nvram_requested')
-                          or optimization_restart):
+                          or optimization_restart or openwave_restart):
                         audio_settings = None
+                        if (optimization_restart or openwave_restart) and transfer.busy:
+                            raise ValueError('Wait for the file transfer to finish before rebooting')
                         if optimization_restart:
                             if machine.flash.read_only:
                                 raise ValueError('Startup settings require writable NVRAM')
-                            if transfer.busy:
-                                raise ValueError('Wait for the file transfer to finish before rebooting')
                             if getattr(getattr(machine, 'board', None), 'sound', None) is not None:
                                 from .sound import host_settings
                                 audio_settings = host_settings(machine)
-                        reset_options = ({} if optimization_restart or action == 'reset_requested' else
-                                         {'sim_inserted': action == 'insert_sim_requested'})
                         if action in ('import_nvram_requested', 'delete_nvram_requested'):
                             from phoneemu.nvram import read_nvram
                             path = ui.take_nvram_path() if action == 'import_nvram_requested' else None
@@ -334,8 +334,13 @@ def run_windowed(machine, settings, *, max_quanta, protected_inputs=(),
                             bundle = read_nvram(machine, path) if path is not None else None
                             replacement = restart_with_nvram(machine, bundle,
                                                             protected_inputs=(*protected_inputs, path))
+                        elif openwave_restart:
+                            profile = replace(machine.profile, large_openwave_heap=OPENWAVE_HEAP_ACTIONS[action])
+                            replacement = machine.reset(profile=profile)
+                        elif optimization_restart or action == 'reset_requested':
+                            replacement = machine.reset()
                         else:
-                            replacement = machine.reset(**reset_options)
+                            replacement = machine.reset(sim_inserted=action == 'insert_sim_requested')
                         try:
                             if startup_preferences is not None or optimization_restart:
                                 startup_settings.arm(replacement, selection or startup_mode)

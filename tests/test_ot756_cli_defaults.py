@@ -284,6 +284,34 @@ def test_fast_nor_menu_changes_live_policy_before_resuming_guest_work(monkeypatc
     assert result == 'window_closed'
 
 
+@pytest.mark.parametrize('flag,enabled', [(None, False), ('--extra-openwave-heap', True),
+                                          ('--no-extra-openwave-heap', False)])
+def test_openwave_heap_cli_can_combine_with_both_other_hacks(launch, flag, enabled):
+    args = ['--fast-nor', '--large-java-heap'] + ([flag] if flag is not None else [])
+    assert cli.main(launch.arguments + args) == 0
+    profile = launch.machines[0].profile
+    assert profile.fast_nor and profile.large_java_heap and profile.large_openwave_heap is enabled
+
+
+@pytest.mark.parametrize('enabled', (False, True))
+def test_openwave_heap_menu_reboots_with_other_hacks_kept(monkeypatch, tmp_path, enabled):
+    action = 'enable_openwave_heap_requested' if enabled else 'disable_openwave_heap_requested'
+    machine, replacement, ui, _, settings = window_fixture(monkeypatch, tmp_path, [action])
+    machine.profile = load_runtime_profile(fast_nor=True, large_java_heap=True,
+                                           large_openwave_heap=not enabled)
+
+    def reset(*, profile):
+        replacement.profile = profile
+        return replacement
+
+    machine.reset = reset
+    adopted, result, status, report = session.run_windowed(machine, settings, max_quanta=0)
+    assert adopted is replacement and (result, status, report['resets']) == ('window_closed', 0, 1)
+    assert machine.profile.large_openwave_heap is not enabled
+    assert replacement.profile.large_openwave_heap is enabled
+    assert replacement.profile.fast_nor and replacement.profile.large_java_heap
+
+
 @pytest.mark.parametrize('enable_at_startup', [False, True])
 def test_internet_toggle_and_rebind_own_the_live_transport(monkeypatch, tmp_path, enable_at_startup):
     toggle = 'internet_toggle_requested'

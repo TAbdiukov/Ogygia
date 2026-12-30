@@ -104,8 +104,9 @@ field. It accepts DNS names, IPv4 addresses and bracketed IPv6 addresses.
 The port defaults to UDP 9201. **Allow remote gateways** permits both WAP
 connections and probes to use DNS names or non-loopback IPs. With it off,
 WAP connections and probes stay on numeric loopback addresses on this PC.
-OT-208's locked firmware exposes only its screen palette. The dashboard's
-**Screen** menu controls the previews independently.
+The OT-756 and unlocked OT-208 have color LCDs, so their launch settings omit
+LCD palettes. The locked OT-208 has no launch overrides. The dashboard's
+**Screen** menu controls the monochrome previews independently.
 
 `phoneemu.firmware_preview.capture_firmware_preview` identifies the original
 firmware and decodes its artwork directly. It returns a native-size Pillow

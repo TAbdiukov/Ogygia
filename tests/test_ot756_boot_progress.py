@@ -161,7 +161,7 @@ def test_post_home_uses_real_queue_length_and_continues_past_estimate(controlled
     m.quanta = home + 10000
     o.after_epoch()
     set_queue(m, 1)
-    m.quanta = home + 35000
+    m.quanta = home + 55000
     o.after_epoch()
     assert not o.closed
     set_queue(m, 0)
@@ -169,10 +169,10 @@ def test_post_home_uses_real_queue_length_and_continues_past_estimate(controlled
     o.after_epoch()
     assert messages == [
         '[OT756] Native Home initialization stage reached',
-        '[OT756] Post-Home storage: +5000/~30000 quanta · queue unavailable',
-        '[OT756] Post-Home storage: +10000/~30000 quanta · queue 75',
-        '[OT756] Post-Home storage: +35000/~30000 quanta · queue 1',
-        '[OT756] Post-Home storage queue empty (+35128 quanta since Home)',
+        '[OT756] Post-Home storage: +5000 quanta (typ. 30000–50000) · queue unavailable',
+        '[OT756] Post-Home storage: +10000 quanta (typ. 30000–50000) · queue 75',
+        '[OT756] Post-Home storage: +55000 quanta (typ. 30000–50000) · queue 1',
+        '[OT756] Post-Home storage queue empty (+55128 quanta since Home)',
     ]
     assert o.closed and progress.reporter(m) is None
     progress.detach(m)
@@ -273,8 +273,8 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
         'Camera startup animation stage reached',
         'Camera startup animation stage reached · 10000/~70000 quanta',
         'Native Home initialization stage reached',
-        'Post-Home storage: +1/~30000 quanta · queue 9',
-        'Post-Home storage: +5000/~30000 quanta · queue 9',
+        'Post-Home storage: +1 quanta (typ. 30000–50000) · queue 9',
+        'Post-Home storage: +5000 quanta (typ. 30000–50000) · queue 9',
         'Post-Home storage queue empty (+5128 quanta since Home)',
     ]
     assert progress.reporter(machine) is None
@@ -283,8 +283,8 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
         '[OT756] Camera startup animation stage reached',
         '[OT756] Boot progress: 10000/~70000 quanta',
         '[OT756] Native Home initialization stage reached',
-        '[OT756] Post-Home storage: +1/~30000 quanta · queue 9',
-        '[OT756] Post-Home storage: +5000/~30000 quanta · queue 9',
+        '[OT756] Post-Home storage: +1 quanta (typ. 30000–50000) · queue 9',
+        '[OT756] Post-Home storage: +5000 quanta (typ. 30000–50000) · queue 9',
         '[OT756] Post-Home storage queue empty (+5128 quanta since Home)',
     ]
 

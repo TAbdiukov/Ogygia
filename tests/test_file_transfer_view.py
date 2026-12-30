@@ -100,8 +100,8 @@ def test_cleanup_shows_storage_commits_in_open_and_compact_views(ui):
 
 
 def test_ot756_java_transfer_has_queue_step_and_shows_estimated_storage_progress(ui):
-    panel = update(ui, stage='queue', accepted=0, queue_check=True, queue_length=42)
-    assert len(panel.progress.steps) == 5
+    panel = update(ui, stage='queue', accepted=0, queue_check=True, queue_length=42, finalize_step=True)
+    assert len(panel.progress.steps) == 6
     assert panel.progress.steps[0] == ('queue', 'Queue', 'active')
     assert panel.progress.compact_status == 'Queue 42'
     update(ui, stage='waiting', accepted=0, queue_check=True, queue_length=0, completed=['queue'])
@@ -109,8 +109,18 @@ def test_ot756_java_transfer_has_queue_step_and_shows_estimated_storage_progress
     update(ui, stage='cleanup', queue_check=True, queue_length=7, completed=['queue'],
            storage_commits=256, storage_phase='Reclaiming', storage_percent=72)
     assert panel.progress.fraction == .72
-    assert panel.progress.storage_status == 'Reclaiming · ≈72%'
+    assert panel.progress.storage_status == 'Reclaiming · ~72%'
     assert panel.progress.queue_status == 'Queue 7'
+
+
+def test_final_drain_keeps_storage_and_verify_checked(ui):
+    panel = update(ui, stage='finalizing', accepted=97609, verified=97609, queue_check=True,
+                   queue_length=2, verification_complete=True, finalize_step=True,
+                   completed=['queue', 'sending', 'cleanup', 'verifying'])
+    view = panel.progress
+    assert view.title == 'Finalizing storage' and view.durable is False
+    assert all(state == 'done' for _, _, state in view.steps[:4])
+    assert view.steps[-2:] == (('finalizing', 'Commit', 'active'), ('installing', 'Install', 'pending'))
 
 
 def test_storage_wait_before_file_open_keeps_send_pending(ui):

@@ -10,19 +10,20 @@ the native Media Album; sound files go to the native melody folder. Java JARs
 are handed to the original JBlend installer after storage verification. Leave
 and reopen an album that was already open when the file was sent.
 
-The transfer window shows **Queue**, **Send**, **Storage**, **Verify** and,
-for JARs, **Install**. **Queue** shows the number of pending native storage
+The transfer window shows **Queue**, **Send**, **Storage**, **Verify**,
+**Commit** and, for JARs, **Install**. **Queue** shows the number of pending native storage
 jobs. Sending starts at a safe task boundary after the queue reaches zero.
 Byte bars use actual native write/read results. **Storage** shows whether the
 phone is saving queued changes or reclaiming flash space, with a percentage
 estimated from completed NOR operations and a budget of two operations per
-selected file byte. Observing reclaim sets a floor of 50% for the estimate,
+selected file byte. A tilde marks the estimate. Observing reclaim sets a floor of 50%,
 which stays below 100% until native storage confirms completion. Record
-updates can exceed the estimate's budget. The window shows that the phone is
-opening the file until the native creator
+updates can exceed the estimate's budget. **Commit** follows byte verification
+and shows the final drain. **Install** covers the Java request and the check
+that the accepted app was saved. The window shows that the phone is opening
+the file until the native creator
 returns. If the creator has to wait for earlier storage work, both the open
-and compact views show completed flash commits, just as they do during the
-final storage drains. The count updates in steps of 64 and includes work
+and compact views show completed flash commits. The count updates in steps of 64 and includes work
 already queued by the phone. **Hide** leaves the transfer running and the
 compact view reopens the panel. **Cancel** drops a queued request or stops an
 active send before the final write is issued. The emulator waits for a safe
