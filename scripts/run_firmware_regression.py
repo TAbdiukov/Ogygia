@@ -3,7 +3,7 @@
 import argparse
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from hashlib import file_digest
 from importlib import metadata
 from pathlib import Path
@@ -13,6 +13,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+from time import perf_counter
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -260,6 +261,7 @@ def write_report(path, report):
     if "results" in report:
         results = report["results"]
         lines.extend(["", "## Results", ""])
+        lines.append(f"- Elapsed time `{timedelta(seconds=round(report['elapsed_seconds']))}`")
         if results["collected"] is not None:
             lines.append(f"- Collected {results['collected']}")
         lines.extend(f"- {outcome} {count}" for outcome, count in sorted(results["counts"].items()))
@@ -277,6 +279,7 @@ def write_report(path, report):
 
 
 def main(argv=None):
+    started = perf_counter()
     argv = list(sys.argv[1:] if argv is None else argv)
     extra = []
     if "--" in argv:
@@ -353,6 +356,7 @@ def main(argv=None):
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PYTHONIOENCODING="utf-8")
     command = [sys.executable, "-u", str(Path(__file__).resolve()), "--_pytest_child",
                str(output / "events.jsonl"), "-v", "--tb=short", "-rfEs", "-p", "no:faulthandler",
+               "--basetemp", str(output / "test-tmp"), "-o", "tmp_path_retention_policy=failed",
                "--color=no", f"--junitxml={output / 'junit.xml'}"]
     if workers > 1:
         command.extend(["-n", str(workers), "--dist", "loadfile"])
@@ -366,9 +370,11 @@ def main(argv=None):
     status = {0: "collected" if results["collected"] is not None else "passed",
               1: "failed", 130: "interrupted"}.get(exit_code, "pytest error")
     report.update(status=status,
-                  exit_code=exit_code, pytest_exit_code=pytest_code, results=results)
+                  exit_code=exit_code, pytest_exit_code=pytest_code, results=results,
+                  elapsed_seconds=perf_counter() - started)
     write_report(output, report)
-    print(f"{report['status']}  {report['results']['counts']}  {output / 'summary.md'}")
+    elapsed = timedelta(seconds=round(report["elapsed_seconds"]))
+    print(f"{status} in {elapsed}  {results['counts']}  {output / 'summary.md'}")
     return exit_code
 
 

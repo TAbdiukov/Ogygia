@@ -100,12 +100,15 @@ a serial run. To rerun a failed case, pass its exact pytest test ID after
 .\.venv\Scripts\python.exe scripts/run_firmware_regression.py C:\firmware --workers 1 -- 'tests/test_ot208_shared_cli.py::test_ctrl_c_during_headless_execution_returns_interrupt_status'
 ```
 
-Open `summary.md` in the printed `artifacts/firmware-regression/` run
-directory. `report.json` records the firmware hashes, source revision,
-command, outcomes, failure phases and traces. `events.jsonl` records each
-completed result as it arrives. `console.log` and `junit.xml` provide the
-pytest output and report. Ctrl+C stops the runner with exit status 130
-and a partial report. Use `--output` to select a new report directory.
+The runner prints the elapsed wall-clock time when it finishes and includes
+it in `summary.md` in the printed `artifacts/firmware-regression/` run
+directory. `report.json` records the elapsed seconds, firmware hashes, source
+revision, command, outcomes, failure phases and traces. `events.jsonl` records
+each completed result as it arrives. Pytest uses a `test-tmp` subdirectory for
+temporary files and retains failed tests' `tmp_path` files there. `console.log`
+and `junit.xml` provide the pytest output and report. Ctrl+C stops the runner
+with exit status 130 and a partial report. Use `--output` to select a new
+report directory.
 
 Some OT-208 scenarios also require external captures or complete save states.
 The [OT-208 validation guide](devices/alcatel-ot208/README.md#validation-and-limitations)

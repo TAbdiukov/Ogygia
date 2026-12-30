@@ -1,3 +1,4 @@
+from datetime import timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -55,9 +56,10 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     empty.mkdir()
     tests = tmp_path / "test_probe.py"
     tests.write_text(
-        "def test_complete():\n    from importlib.util import find_spec\n"
+        "def test_complete(tmp_path):\n    from importlib.util import find_spec\n"
         "    assert find_spec('tests.test_ot208_launch_policy') is not None\n\n"
-        "def test_failure():\n    assert False, 'retained assertion detail'\n\n"
+        "def test_failure(tmp_path):\n    (tmp_path / 'detail.txt').write_text('retained fixture')\n"
+        "    assert False, 'retained assertion detail'\n\n"
         "def test_interrupted():\n    raise KeyboardInterrupt\n",
         encoding="utf-8",
     )
@@ -67,15 +69,24 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
                             complete, f"{tests}::test_failure")
     assert failed.returncode == 1, failed.stderr
     assert report["results"]["counts"] == {"passed": 1, "failed": 1}
+    assert report["elapsed_seconds"] > 0
+    elapsed = str(timedelta(seconds=round(report["elapsed_seconds"])))
+    assert f"failed in {elapsed}" in failed.stdout
+    summary = (tmp_path / "failure" / "summary.md").read_text(encoding="utf-8")
+    assert f"Elapsed time `{elapsed}`" in summary
     issue, = report["results"]["issues"]
     assert issue["nodeid"].endswith("test_probe.py::test_failure")
     assert "retained assertion detail" in issue["trace"]
     assert (tmp_path / "failure" / "junit.xml").is_file()
+    retained, = (tmp_path / "failure" / "test-tmp").glob("test_*/detail.txt")
+    assert retained.read_text() == "retained fixture"
+    assert not list(retained.parent.parent.glob("test_complete*"))
 
     interrupted, report = invoke(empty, tmp_path / "interrupted", "--allow-missing", "--",
                                  complete, f"{tests}::test_interrupted")
     assert interrupted.returncode == 130, interrupted.stderr
     assert report["status"] == "interrupted"
+    assert "interrupted in " in interrupted.stdout
     assert report["results"]["counts"] == {"passed": 1}
     pending, = report["results"]["started_without_result"]
     assert pending.endswith("test_probe.py::test_interrupted")
