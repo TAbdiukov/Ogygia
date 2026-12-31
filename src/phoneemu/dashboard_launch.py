@@ -47,7 +47,7 @@ def launch_settings(source):
     elif device == 'alcatel-ot715':
         settings.append(LaunchSetting('cyberpoint', 'Cyberpoint',
                                       ((None, 'Machine default (Off)'), ('on', 'On'), ('off', 'Off'))))
-    if device != 'lg-w5200' and not locked:
+    if not locked:
         settings.append(LaunchSetting('startup-settings', 'Startup optimizations',
                                       ((None, 'Use phone preference'), *zip(MODES, MODE_LABELS))))
     if device in ('lg-w5200', 'alcatel-ot715'):

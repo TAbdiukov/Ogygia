@@ -17,12 +17,118 @@ from w5200.config import load_config
 from w5200.input import LOGICAL_KEYS
 from w5200.machine import Machine
 from w5200.models.lg_w5200.machine import W5200_V309_SHA256
+from w5200.session import RuntimeSession
+from w5200.startup_settings import OPTIMIZED_HOME
 from w5200.state import before_save
 from w5200.trace import Trace
 from w5200.wap_udp import WapUdp
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_optimized_startup_repairs_existing_profile_and_saves_english(tmp_path):
+    firmware = os.environ.get('W5200_FIRMWARE')
+    if not firmware:
+        pytest.skip('Set W5200_FIRMWARE to the external V309 BIF')
+    config = load_config(overrides=['sim.inserted=true', 'audio.playback=false',
+                                    'audio.wav_dump=false', 'display.dump_frames=false'])
+    config['nvram'].update(path=str(tmp_path / 'w5200.nv'), fresh=True)
+    session = RuntimeSession(firmware, config, tmp_path / 'phone', categories='host')
+    receiver = Receiver(tmp_path / 'gateway', profile=load_profile(ROOT / 'profiles/ot715.json'))
+    preferences = tmp_path / 'startup-settings.json'
+    requests = []
+    transport = None
+
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.setblocking(False)
+
+        def attach():
+            host, port = listener.getsockname()
+            args = Namespace(wap_udp_adapter=f'{host}:{port}', allow_nonloopback=False,
+                             wap_udp_trace=None, wap_udp_replay=None)
+            adapter = WapUdp(args, session.trace.directory)
+            adapter.attach(session.machine)
+            return adapter
+
+        def until(predicate, seconds=10):
+            deadline = monotonic() + seconds
+            while not predicate():
+                assert monotonic() < deadline, 'W5200 profile startup or browser timed out'
+                session.machine.run(1, realtime=True)
+                while True:
+                    try:
+                        data, peer = listener.recvfrom(65535)
+                    except BlockingIOError:
+                        break
+                    requests.append(parse_datagram(data))
+                    for reply in receiver.receive(peer, data):
+                        listener.sendto(reply, peer)
+
+        def boot():
+            phone = session.machine
+            until(lambda: phone.network.registered and phone.u32(0x08131F20) == 0
+                  and 'main' in phone.display.frames
+                  and caption((0, 112, 42, 128)) in ('215480bab5523f', '0541cd722930b8'), seconds=90)
+            assert phone._startup_settings is None
+
+        def open_homepage():
+            phone = session.machine
+            for name, headers in (
+                ('Soft1', ('0d1953554389e5', '5294ab4805c506')),
+                ('Digit8', ('8aa5b324308bfd', '1e986f65bbc540')),
+                ('Digit1', ()),
+            ):
+                code = LOGICAL_KEYS[name]
+                completed = phone.callbacks.completed_keys
+                phone.queue_key(code, 1, name)
+                release_at = phone.virtual_ticks + 25
+                until(lambda: phone.virtual_ticks >= release_at)
+                phone.queue_key(code, 0, name)
+                until(lambda: phone.callbacks.completed_keys >= completed + 2)
+                if headers:
+                    until(lambda: caption((0, 0, 104, 20)) in headers)
+
+        def caption(box):
+            image = session.machine.display.frames['main'].image
+            return sha256(image.crop(box).tobytes()).hexdigest()[:14]
+
+        try:
+            transport = attach()
+            boot()
+            open_homepage()
+            until(lambda: caption((25, 62, 108, 95)) == 'abad2770ac92e5')
+            assert not requests
+            transport.close()
+            transport = None
+
+            assert session.restart('reset_requested', startup_mode='optimized-always',
+                                   startup_preferences=preferences)
+            assert session.startup_mode == 'optimized-always' and preferences.is_file()
+            transport = attach()
+            boot()
+            assert session.machine.read(0x081325BA, 1) == session.machine.read(0x080D7A55, 1) == b'\x01'
+            open_homepage()
+            until(lambda: transport.counts['sent'] >= 4 and transport.counts['pulled'] >= 2)
+            assert any(p.payload.startswith(bytes([GET, len(OPTIMIZED_HOME)]) + OPTIMIZED_HOME)
+                       for p in requests)
+            due = session.machine.virtual_ticks + 100
+            until(lambda: session.machine.virtual_ticks >= due)
+            session.machine.display.frames['main'].image.save(tmp_path / 'english-wap.png')
+            transport.close()
+            transport = None
+
+            assert session.restart('reset_requested', startup_mode='no-action')
+            boot()
+            assert session.machine.read(0x081325BA, 1) == session.machine.read(0x080D7A55, 1) == b'\x01'
+            assert OPTIMIZED_HOME in session.machine.read(0x08143684, 40)
+            assert session.machine.read(0x08143729, 4) == b'\x7f\x00\x00\x01'
+            assert session.machine.read(0x0814377C, 5) == b'\x02\x00\x01\x12\x3f'
+        finally:
+            if transport is not None:
+                transport.close()
+            session.close('startup settings test')
 
 
 def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path, monkeypatch):

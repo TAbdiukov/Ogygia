@@ -50,7 +50,7 @@ class Display(FramebufferDisplay):
 class PygameUI(SharedPhoneWindow):
     """W5200 presentation configuration for the shared host window."""
     def __init__(self, display, controls_config=None, emulation_config=None, *, host_settings=None,
-                 internet_supported=False):
+                 internet_supported=False, startup_optimizations=False):
         from .input import PhysicalKeyMap, VIRTUAL_ROWS, LABELS
         from .config import validate_scale
         from .splash import StartupSplash
@@ -61,6 +61,7 @@ class PygameUI(SharedPhoneWindow):
                                menu_names=('scale', 'numpad', 'secondary', 'allow_any'),
                                device_id='lg-w5200', text_input_supported=True,
                                internet_supported=internet_supported,
+                               startup_optimizations=startup_optimizations,
                                default_screen_palette='lg-blue',
                                direction_keys=('Up', 'Right', 'Down', 'Left'),
                                keypad_split_row=None if custom_rows else accessory_row)
@@ -88,6 +89,9 @@ class PygameUI(SharedPhoneWindow):
                 action = command[0]
                 if action == 'select_state_slot':
                     self.apply_state_slot_selection(command[1])
+                elif action == 'optimization_apply':
+                    self._optimization_request = command[1]
+                    return 'optimization_apply_requested'
                 elif action in ('reset', 'delete_nvram', 'import_nvram', 'export_nvram',
                                 'load_state', 'next_state_slot'):
                     return action + '_requested'

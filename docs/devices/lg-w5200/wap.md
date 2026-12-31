@@ -57,12 +57,41 @@ bursts. It follows the actual timing and direction of the bridged traffic.
 The synthesized audio plays through the host speaker at the emulator volume.
 `audio.wav` continues to capture handset audio only.
 
+## Startup profile and language
+
+With factory V309 storage, **Internet → Home** shows **Неверные настройки**
+(Invalid settings). The active profile contains only `http://` as its
+homepage, an all-zero IP address, and an empty dial number. The gateway
+receives zero datagrams on this route. With the missing profile fields filled,
+the same firmware and gateway exchange WSP Connect and GET and load the
+compiled deck.
+
+Optimized startup fills those empty fields in the current profile after task
+64 loads the five profile records. The observed V309 profile loader ends at
+`0x011C8BE8`. The active index at `0x08142C6C` selects a `0x1C4`-byte record from
+`0x0814366C`. Native menu edits identified the homepage, four IPv4 bytes and
+packed dial number at offsets `0x18`, `0xBD` and `0x110`. Ogygia uses the native
+save routine at `0x011C8EB0` to persist the updated profile through task 63.
+The virtual defaults are `http://gtrxac.fi/`, `127.0.0.1`, and dial number
+`123`. With a local reference gateway, the preset homepage serves the compiled
+test deck. The emulator's gateway chooser supplies the actual host destination.
+
+The preset selects English through `0x0113AEB4` after the original language
+record has loaded at `0x01134CC6`. That native setter updates both active
+language state and NVRAM. **Optimized defaults on first startup only** applies
+to fresh NVRAM. **Optimized defaults every startup** also repairs existing
+profiles. **Original firmware defaults every startup** restores the original
+values for these fields and the original Russian language.
+[Startup controls](README.md#internet)
+
 ## Headless verification
 
 Use the same firmware input documented for the device. The regression starts
 with fresh phone storage, enters the profile using the native keypad and text
 handler, checks both LCD frames, and verifies the emitted UDP traffic against
-the WSP 1.0 reference receiver. [Internet setup](README.md#internet)
+the WSP 1.0 reference receiver. A second run reproduces the factory error, uses
+optimized startup on the existing storage, and checks WAP and the saved English
+setting after reboot. [Internet setup](README.md#internet)
 
 ```powershell
 $env:W5200_FIRMWARE = 'C:\firmware\W5200P16_7_V309_040827.bif'

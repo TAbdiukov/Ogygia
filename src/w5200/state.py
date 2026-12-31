@@ -22,7 +22,8 @@ CLASSES = tuple('w5200.' + item for item in (
 ))
 EXCLUDED = {'W5200Audio': ('pressed',), 'NativeATConsole': ('records', '_host_rx', '_host_tx',
                                                         '_host_tx_overflow'),
-            'LGW5200Machine': ('savestates', 'at_interfaces', '_wap_udp'), 'NorFlash': ('read_only',)}
+            'LGW5200Machine': ('savestates', 'at_interfaces', '_wap_udp', '_startup_settings'),
+            'NorFlash': ('read_only',)}
 # This output is a guest RAM destination, unlike host capture/console outputs.
 INCLUDED = {'Wait': ('output',)}
 
@@ -51,6 +52,8 @@ def configuration_variants(machine):
 
 
 def before_save(machine):
+    if machine._startup_settings is not None:
+        raise ValueError('Wait for the phone startup settings to be applied before saving the phone state.')
     wap = machine._wap_udp
     if ((wap is not None and (wap.bound or wap.awaiting_release))
             or any(work['kind'] == 'wap' for work in machine.network.pending)

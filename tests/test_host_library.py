@@ -254,7 +254,7 @@ def test_dashboard_ot715_sim_defaults_to_inserted_and_respects_saved_choices(tmp
 
 
 @pytest.mark.parametrize(('device_id', 'variant', 'names'), [
-    ('lg-w5200', None, ('sim', 'screen_palette', 'enable-internet')),
+    ('lg-w5200', None, ('sim', 'startup-settings', 'screen_palette', 'enable-internet')),
     ('alcatel-ot715', None, ('sim', 'cyberpoint', 'startup-settings', 'screen_palette', 'enable-internet')),
     ('alcatel-ot756', None, ('sim', 'fast-nor', 'large-java-heap', 'extra-openwave-heap',
                             'startup-settings', 'enable-internet')),

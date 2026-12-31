@@ -6,7 +6,9 @@ from pathlib import Path
 import weakref
 from phoneemu import APP_NAME
 from phoneemu.host_actions import show_action_error
+from phoneemu.startup_settings import save_preferences
 from .models.lg_w5200.machine import LGW5200Machine as Machine
+from .startup_settings import arm as arm_startup_settings
 from .trace import Trace, Trap
 
 
@@ -61,18 +63,20 @@ def summary(machine, result):
 
 class RuntimeSession:
     """One host window can own successive, independent guest machines."""
-    def __init__(self, firmware, config, output, categories=None, stop_at=None):
+    def __init__(self, firmware, config, output, categories=None, stop_at=None, *, startup_mode='no-action'):
         self.firmware, self.output = firmware, Path(output)
         self.categories, self.stop_at = categories, stop_at
         self.boot = 1
         self.history = []
         self.retired = []
         self.closed = False
+        self.startup_mode = startup_mode
         self._stopped_summary = None
         self.trace = Trace(self.output, categories)
         self.machine = None
         try:
             self.machine = Machine(firmware, config, self.trace, stop_at)
+            arm_startup_settings(self.machine, startup_mode)
         except BaseException:
             self.trace.close()
             raise
@@ -101,7 +105,8 @@ class RuntimeSession:
         self._stopped_summary = self._capture(self.machine, self.trace, reason, self.boot)
         self._manifest()
 
-    def restart(self, action, ui=None, *, nvram_bundle=None, protected_inputs=()):
+    def restart(self, action, ui=None, *, nvram_bundle=None, protected_inputs=(),
+                startup_mode=None, startup_preferences=None):
         """Return false with a UI notice when a reset cannot safely be performed."""
         if action not in ('reset_requested', 'delete_nvram_requested', 'import_nvram_requested'):
             raise ValueError('Unknown runtime restart action')
@@ -143,19 +148,23 @@ class RuntimeSession:
                 if len(seed) != replacement.flash.size:
                     raise ValueError('Imported NVRAM does not match the configured NOR size')
                 replacement.flash.data[:] = seed
-                if importing:
-                    replacement.flash.dirty = True
-                    # Imported geometry can change the file length. Validate
-                    # its destination without applying the old file's size to
-                    # the new NOR, then atomically replace that file.
-                    local_nvram_target(replacement, protected_inputs=protected_inputs)
-                    replacement.flash.save()
+            mode = self.startup_mode if startup_mode is None else startup_mode
+            arm_startup_settings(replacement, mode)
+            if importing:
+                replacement.flash.dirty = True
+                # Imported geometry can change the file length. Validate
+                # its destination without applying the old file's size to
+                # the new NOR, then atomically replace that file.
+                local_nvram_target(replacement, protected_inputs=protected_inputs)
+                replacement.flash.save()
             # Construction is complete before erasing the only configured file.
             # An unsuccessful constructor never erases saved data.
             if deleting and target is not None:
                 target = local_nvram_target(old, protected_inputs=protected_inputs)
                 if target.exists():
                     target.unlink()
+            if startup_preferences is not None:
+                save_preferences(startup_preferences, mode)
         except (Trap, ValueError, OSError) as error:
             if replacement is not None:
                 replacement.audio.close()
@@ -192,6 +201,7 @@ class RuntimeSession:
             print(f'[{APP_NAME}] Previous trace could not be closed cleanly: '+str(error), flush=True)
         self.retired.append((weakref.ref(old), weakref.ref(old.uc)))
         self.machine, self.trace, self.boot = replacement, replacement_trace, next_boot
+        self.startup_mode = mode
         self._stopped_summary = None
         if hasattr(self, 'savestates'):
             self.savestates.machine = replacement

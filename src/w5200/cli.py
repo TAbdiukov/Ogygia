@@ -2,6 +2,7 @@ import argparse
 import json
 from pathlib import Path
 from phoneemu import APP_NAME
+from phoneemu import startup_settings as startup_prefs
 from phoneemu import wap_udp
 from phoneemu.artifacts import device_artifact_root
 from phoneemu.crash_report import crash_reporter, save_crash_report
@@ -14,6 +15,7 @@ from .trace import Trap
 from .session import RuntimeSession
 from .display import PygameUI
 from .input_script import InputScript
+from .startup_settings import available as startup_settings_available
 from .wap_udp import WapUdp, supported as wap_supported
 
 def build_parser():
@@ -45,6 +47,8 @@ def build_parser():
     p.add_argument('--nvram')
     p.add_argument('--fresh-nvram',action='store_true')
     p.add_argument('--read-only-nvram',action='store_true')
+    p.add_argument('--startup-settings', choices=startup_prefs.MODES,
+                   help='Override the saved startup optimization mode for this session')
     timing=p.add_mutually_exclusive_group()
     timing.add_argument('--deterministic',action='store_true',help='Advance ticks by CPU quanta (headless default)')
     timing.add_argument('--realtime',action='store_true',help='Drive original timers from host monotonic time (window default)')
@@ -136,7 +140,10 @@ def _main(argv=None):
             if ((nvram and trace_path==Path(nvram).resolve())
                     or (trace_path.parent==Path(args.output).resolve() and reserved)):
                 raise ValueError('WAP UDP trace must use a separate output path.')
-        session=RuntimeSession(args.firmware,config,args.output,args.trace,args.stop_at)
+        startup_path = startup_prefs.preference_path('lg-w5200')
+        startup_mode = args.startup_settings or startup_prefs.load_preferences(startup_path)
+        session=RuntimeSession(args.firmware,config,args.output,args.trace,args.stop_at,
+                               startup_mode=startup_mode)
         supports_internet=(not args.headless or wap_configured) and wap_supported(session.machine)
         if (wap_configured or args.enable_internet) and not supports_internet:
             raise ValueError('LG W5200 WAP requires the verified V309 image and local registration.')
@@ -152,7 +159,10 @@ def _main(argv=None):
                                    protected_inputs=(args.config,args.host_config))
         if not args.headless:
             ui=PygameUI(session.machine.display,config['input'],emulation_config=config,
-                        host_settings=host_settings,internet_supported=supports_internet)
+                        host_settings=host_settings,internet_supported=supports_internet,
+                        startup_optimizations=startup_settings_available(session.machine))
+            if ui.spec.startup_optimizations:
+                ui.set_optimization_mode(startup_mode)
             ui.player_firmware = args.firmware
             ui.set_savestates(session.savestates)
             ui.set_at_interfaces(interfaces)
@@ -213,9 +223,29 @@ def _main(argv=None):
                     script=None
                     trap_reason=None
                 continue
+            selection = None
+            if result == 'optimization_apply_requested':
+                try:
+                    selection = startup_prefs.validate_mode(ui.take_optimization_request())
+                    if not startup_prefs.restarts_now(selection):
+                        startup_prefs.save_preferences(startup_path, selection)
+                        session.startup_mode = selection
+                        ui.set_optimization_mode(selection)
+                        ui.set_notice('Saved optimization mode for future startups.')
+                        continue
+                    if session.machine.flash.read_only:
+                        raise ValueError('Startup settings require writable NVRAM')
+                except (ValueError, OSError) as error:
+                    ui.set_notice(f'Could not apply startup settings. {error}')
+                    continue
+                result = 'reset_requested'
             if result not in ('reset_requested','delete_nvram_requested'):
                 break
-            if session.restart(result,ui,protected_inputs=(args.config,args.host_config)):
+            if session.restart(result,ui,protected_inputs=(args.config,args.host_config),
+                               startup_mode=selection,
+                               startup_preferences=startup_path if selection is not None else None):
+                if selection is not None:
+                    ui.set_optimization_mode(selection)
                 if internet is not None: internet.rebind(session.machine)
                 # Startup automation belongs to the first boot; do not replay
                 # either AT script commands or physical transitions after reset.

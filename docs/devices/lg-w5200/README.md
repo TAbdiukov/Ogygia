@@ -115,13 +115,20 @@ connection. The default is `127.0.0.1:9201`. Select **Internet → Enable Intern
 to connect. The dashboard's **Launch settings…** can enable Internet at startup.
 Gateway preferences are saved separately for each phone model.
 
-In the phone's **Internet → Profiles** menu, open **Settings** for the active
-profile and use **Continuous** with security **Off**. Under **Data settings**,
-set the gateway IP to `127.0.0.1` and enter a dial number such as `123`.
-Select **Internet → Go to URL** and enter `http://wap.test/`. You can also set it
-as the profile's homepage and open it with **Home**. With **Emulation → Direct
-typing** enabled, append `wap.test/` when the editor already contains `http://`.
-The handset may display translated menu labels. [LG W5200 user guide](https://gscs-b2c.lge.com/downloadFile?fileId=KROWM000029347.pdf#page=65)
+The default **Emulation → Optimizations** preset prepares the active WAP
+profile and selects English on the first startup with fresh NVRAM. If an
+existing phone displays **Неверные настройки** (Invalid settings), select
+**Optimized defaults every startup**, apply it, and confirm the reboot. The
+preset fills an empty homepage with `http://gtrxac.fi/`, a zero IP address with
+`127.0.0.1`, and an empty dial number with `123`. The firmware saves the profile
+and English to NVRAM. **No action** uses the saved handset settings on later
+boots. The Dashboard also offers this preset under **Launch settings…**.
+
+On the handset, **Internet → Home** opens the profile homepage. Use
+**Go to URL** to enter another page. With **Emulation → Direct typing**
+enabled, append the address when the editor already contains `http://`.
+The supported WAP profile uses **Continuous** mode with security **Off**.
+[LG W5200 user guide](https://gscs-b2c.lge.com/downloadFile?fileId=KROWM000029347.pdf#page=65)
 
 From a source checkout, run the local WSP 1.0 reference gateway in a separate
 terminal to serve the test page.
@@ -132,6 +139,7 @@ terminal to serve the test page.
 
 `--enable-internet` starts the window with Internet enabled.
 For headless runs, use `--wap-udp-adapter 127.0.0.1:9201` to connect at startup.
+`--startup-settings` overrides the saved optimization mode for the launch.
 The W5200 uses GSM circuit-switched data (CSD) for WAP. LG lists packet-based
 GPRS for the G5200 variant only. The bridge provides a virtual CSD link for
 plain Continuous WAP. The phone's IP and dial number satisfy the firmware

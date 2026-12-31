@@ -115,6 +115,7 @@ class LGW5200Machine(CoreMachine):
         self.at_interfaces=None
         self.network=NativeLocalNetwork(self)
         self._wap_udp=None
+        self._startup_settings = None
         self.battery=NativeBatteryAdc(self)
         self.text_input=NativeTextInput(self)
         if self.firmware.sha256 == W5200_V309_SHA256:
@@ -415,6 +416,9 @@ class LGW5200Machine(CoreMachine):
             elif command=='internet_toggle': return 'internet_toggle_requested'
             elif isinstance(command, tuple) and command[0] == 'select_state_slot':
                 ui.apply_state_slot_selection(command[1])
+            elif isinstance(command, tuple) and command[0] == 'optimization_apply':
+                ui._optimization_request = command[1]
+                return 'optimization_apply_requested'
             elif isinstance(command,tuple) and command[0] in (
                     'reset','delete_nvram','import_nvram','export_nvram',
                     'save_state','load_state','next_state_slot'):
