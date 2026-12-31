@@ -32,11 +32,36 @@ At the original shared-handshake stall, scheduler state was 0x080C99A0, TCB 0x08
 
 ## Native queue ABI correction
 
-At native queue-send entry 0x00FEBCDC, R0 is the queue handle and R1 points to a guest word containing the message pointer. Reading R1 itself as a message header decodes the caller's stack incorrectly. The native API copies the pointed-to word; it still queues original guest message pointers.
+**Confirmed:** At native queue-send entry `0x00FEBCDC`, R0 is the queue
+handle and R1 points to a transfer buffer whose first word is the guest message
+pointer. Reading R1 itself as a message header decodes the caller's stack
+incorrectly. On the verified V309 image, the native transfer copies **three
+words (12 bytes)**, including that pointer. It is not a four-byte transfer.
+Native receive at `0x00FEB010` copies the same transfer size to its R1 output
+buffer. The separately allocated key-event payload is still four bytes.
 
-The observer now dereferences R1 once, records header/payload evidence, and adds a producer-to-consumer dependency only after native send returns success. Native receive at 0x00FEB010 writes the received pointer through its R1 output location.
+**Confirmed:** The observer dereferences only the first transfer word to record
+the message header/payload and adds a producer-to-consumer dependency only after
+native send returns success. That observation does not describe the full native
+copy width or a queue-record stride.
 
-A queue handle has type byte 0x4D at +0x13; +0x24 is capacity, +0x28 is a signed balance that can be negative while receives wait, and +0x1C/+0x20 are native list links. These are observed fields, not permission to fabricate native queue nodes. GUI queue handle is loaded from `u32[0x08038C48 + 64*4]`; one observed run held 0x080CB8FC there.
+**Confirmed:** A queue handle has type byte `0x4D` at `+0x13`; `+0x24` is
+logical capacity, `+0x28` is a signed balance that can be negative while receives
+wait, and `+0x1C/+0x20` form the queue's list sentinel. The GUI queue handle is
+loaded from `u32[0x08038C48 + 64*4]`; one historical run held `0x080CB8FC`
+there. The task-queue creation caller supplies capacity `0x7FFF`.
+
+**Confirmed:** Queues share a linked-record pool rather than each owning an
+array sized by `handle+0x24`. **Inferred from static initialization:** the pool
+occupies `0x080CC080..0x080CCE7F`, with 128 records of 28 bytes each. Each
+record's 12-byte transfer payload starts at `record+0x10`. Capacity equality
+rejects a send with -23; an empty shared free list rejects allocation with -15
+and rolls back the reservation counters. These fields do not authorize
+fabricating native queue nodes.
+
+The [Phase 1 static input-capacity investigation](native-input-capacity-phase1.md)
+records the exact guards, allocation arithmetic, callers, and separate
+Confirmed/Inferred/Unknown conclusions. Its validation executed no guest code.
 
 ## FIQ masks are not scheduler locks
 

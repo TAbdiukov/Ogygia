@@ -46,8 +46,14 @@ checks do not claim to emulate physical scan timing or debounce. They verify
 selection, state stores, unchanged/empty input, held-key restoration and
 power/volume/navigation cases before native message allocation.
 
-The GUI raw-key handler at `0x011BFC9C` has a four-held-key admission limit,
-tracked at `0x08141962`, and skips handling when current key resources are null.
+**Confirmed:** The GUI raw-key handler at `0x011BFC9C` checks the held count at
+`0x08141962` and branches to its return path when a down event finds four or
+more held keys. It also skips handling when current key resources are null.
+**Inferred layout:** the held-key list is four one-byte key codes at
+`0x08141963..0x08141966`, not four larger GUI resource records. The
+[Phase 1 static investigation](native-input-capacity-phase1.md#gui-held-key-admission)
+records the instructions and guarded append paths; it performed no dynamic run.
+
 This makes impossible overlapping logical holds especially inappropriate while
 startup replaces input resources. Early chord probes and a WELCOME-time held
 chord did not consistently reproduce a permanent boot stall: several completed

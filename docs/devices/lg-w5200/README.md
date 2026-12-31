@@ -191,7 +191,7 @@ remain diagnostic.
 | --- | --- |
 | Current implementation and validation | [Implementation status](implementation-plan.md), [validation](validation.md) |
 | Bootstrap, runtime and RTOS | [BIF header](bootstrap-blocker-analysis.md), [runtime discoveries](runtime-discoveries.md), [native RTOS](native-rtos-discoveries.md), [resident HLE boundary](hle-kernel.md) |
-| Display, input and editors | [Controls](controls.md), [direct typing](text-input.md), [Names](names.md), [Converter](converter.md), [language persistence](language-settings.md) |
+| Display, input and editors | [Controls](controls.md), [static input-capacity findings](native-input-capacity-phase1.md), [direct typing](text-input.md), [Names](names.md), [Converter](converter.md), [language persistence](language-settings.md) |
 | Local phone services | [SIM](sim.md), [GPIO](gpio-runtime.md), [local registration](local-network.md), [operator names](local-operator.md), [battery](battery.md), [WAP](wap.md) |
 | Sound | [Audio bridge](audio.md), [Composer](composer-audio.md), [ring-tone cleanup](ringtone.md) |
 | Storage and timing | [Session lifecycle](runtime-session.md), [NOR evidence](runtime-flash-evidence.md), [performance](performance.md), [game timing](game-timing.md) |
