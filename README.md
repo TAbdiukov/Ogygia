@@ -125,7 +125,8 @@ The shared menu bar provides these actions where the device supports them:
   data. **Phone** also contains device-specific startup and language instructions.
 - **SIM** inserts or ejects the local test card. The shortcut is **F9** where supported.
 - **Interfacing** connects to the emulated phone through AT and serial channels or sends files where supported.
-- **Internet** enables WAP browsing and configures the gateway on supported devices only.
+- **Internet** enables WAP browsing and configures the gateway on supported devices.
+  The W5200 also offers **Listen to dial-up** for its virtual connection.
 - **Screen** previews and applies LCD palettes on monochrome phones.
 - **Help** contains project community links and About.
 

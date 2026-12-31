@@ -214,6 +214,8 @@ class SharedPhoneWindow:
         self.allow_any = 'allow_any' in self.MENU_NAMES and bool(self.controls_config.get("allow_any", False))
         self.at_interfaces = None
         self.internet_enabled = False
+        self.dialup_monitor_enabled = False
+        self._toggle_dialup_monitor = None
         self._internet_gateway = None
         self._gateway_probe = None
         self.gateway_probe_status = ''
@@ -532,6 +534,8 @@ class SharedPhoneWindow:
             sim_actions = ('sim', 'no_sim') if self.no_sim_steps else ('sim',)
         self.sim_menu_rect, self.sim_items = popup('sim', sim_actions)
         internet_actions = ('internet_toggle', 'internet_gateway') if self.spec.internet_supported else ()
+        if internet_actions and self._toggle_dialup_monitor is not None:
+            internet_actions += ('dialup_monitor',)
         self.internet_menu_rect, self.internet_items = popup('internet', internet_actions)
         self.toolbar_actions = {name: (self.sim_items if name == 'sim' else self.nvram_items
                                       if name == 'delete_nvram' else self.phone_items)[name]
@@ -1159,6 +1163,10 @@ class SharedPhoneWindow:
         self._apply_internet_gateway = apply
         self._probe_internet_gateway = probe
 
+    def configure_dialup_monitor(self, toggle):
+        self._toggle_dialup_monitor = toggle
+        self._layout()
+
     def _release_all(self):
         self._cancel_keypad_clicks()
         self.sim_key_held = self.sim_mouse_held = False
@@ -1602,6 +1610,11 @@ class SharedPhoneWindow:
         elif action == 'internet_gateway' and self._internet_gateway is not None:
             host, port, self.gateway_allow_nonloopback = self._internet_gateway
             self._edit_socket_settings(_INTERNET_GATEWAY, host, port)
+        elif action == 'dialup_monitor' and self._toggle_dialup_monitor is not None:
+            self._close_menu()
+            self.dialup_monitor_enabled = self._toggle_dialup_monitor()
+            self.set_notice('Dial-up monitor on. Simulated tones play during WAP activity.'
+                            if self.dialup_monitor_enabled else 'Dial-up monitor off.')
         elif action == 'language':
             self.language_help_open = True
             self.info_scroll = self.info_scroll_limit = 0
@@ -2025,14 +2038,16 @@ class SharedPhoneWindow:
                       'sim': self.sim_label, 'no_sim': _NO_SIM_GUIDE_LABEL,
                       'internet_toggle': 'Enable Internet',
                       'internet_gateway': 'WAP gateway…',
+                      'dialup_monitor': 'Listen to dial-up',
                       'language': 'Change language…'}
             labels.update({name: item[0] for name, item in self.help_links.items()})
             labels['about'] = ABOUT_LABEL
             items = self._host_menu_items()
+            checks = {'internet_toggle': self.internet_enabled, 'dialup_monitor': self.dialup_monitor_enabled}
             for index, (name, rect) in enumerate(items.items()):
                 draw_row(pg, self.screen, self.menu_font, rect, labels[name],
                          focused=index == self.menu_focus,
-                         checked=self.internet_enabled if name == 'internet_toggle' else None,
+                         checked=checks.get(name),
                          enabled=(name != 'sim' or self.sim_available)
                          and (name != 'internet_gateway' or self._internet_gateway is not None))
             return

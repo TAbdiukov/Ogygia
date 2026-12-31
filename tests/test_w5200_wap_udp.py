@@ -10,10 +10,12 @@ from types import SimpleNamespace
 
 import pytest
 
+from phoneemu.audio import HostAudio
 from phoneemu.savestates import save_state
 from phoneemu.wap_window import WindowInternet
 from scripts.wap_reference_receiver import GET, Receiver, load_profile, parse_datagram
 from w5200.config import load_config
+from w5200.dialup_audio import DialupAudio
 from w5200.input import LOGICAL_KEYS
 from w5200.machine import Machine
 from w5200.models.lg_w5200.machine import W5200_V309_SHA256
@@ -25,16 +27,18 @@ from w5200.wap_udp import WapUdp
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path):
+def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path, monkeypatch):
     firmware = os.environ.get('W5200_FIRMWARE')
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to the external V309 BIF')
     config = load_config(overrides=['sim.inserted=true', 'input.allow_any=true',
-                                    'audio.playback=false', 'audio.wav_dump=false',
+                                    'audio.playback=true', 'audio.wav_dump=false',
                                     'display.dump_frames=false'])
     config['nvram'].update(path=None, fresh=True)
     trace = Trace(tmp_path / 'phone', 'key,lcd,network')
     machine = Machine(firmware, config, trace)
+    heard = set()
+    monkeypatch.setattr(machine.audio, '_play', lambda pcm, channel, **_: heard.add(channel) if pcm else None)
     receiver = Receiver(tmp_path / 'gateway', profile=load_profile(ROOT / 'profiles/ot715.json'))
     requests = []
     transport = None
@@ -104,6 +108,7 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path):
                              wap_udp_trace=None, wap_udp_replay=None)
             transport = WapUdp(args, trace.directory)
             transport.attach(machine)
+            transport.set_dialup_monitor(True)
             until(lambda: machine.network.registered and machine.u32(0x08131F20) == 0 and digest(), 90)
             wait_ticks(650)
             key('Soft1')
@@ -121,12 +126,14 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path):
             for _ in range(4):
                 key('Soft2')
             assert not requests
+            assert not any(str(channel).startswith('dialup-') for channel in heard)
             key('Digit1')
             until(lambda: (digest() or '').startswith('694c0b0ef2c5'))
             assert any(packet.payload.startswith(bytes([GET, 16]) + b'http://wap.test/')
                        for packet in requests)
             assert transport.counts['sent'] >= 4
             assert transport.counts['received'] >= 2 and transport.counts['pulled'] >= 2
+            assert {'dialup-connect', 'dialup-send', 'dialup-receive'} <= heard
             with pytest.raises(ValueError, match='Close the active WAP connection'):
                 before_save(machine)
             key('Soft1')
@@ -139,6 +146,8 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path):
             state = tmp_path / 'after-exit.ppst'
             save_state(machine, state)
             assert state.is_file()
+            transport.set_dialup_monitor(False)
+            heard.clear()
             requests.clear()
             key('Soft1')
             until(lambda: digest() == internet_menu)
@@ -147,6 +156,7 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path):
             until(lambda: (digest() or '').startswith('694c0b0ef2c5'))
             assert any(packet.payload.startswith(bytes([GET, 21]) + b'http://wap.test/again')
                        for packet in requests)
+            assert not any(str(channel).startswith('dialup-') for channel in heard)
             transport.replace_live_socket(None)
             assert not transport.snapshot()['enabled']
             key('EndPower')
@@ -163,16 +173,20 @@ def test_lg_window_uses_shared_gateway_callbacks(tmp_path):
     def machine():
         return SimpleNamespace(firmware=SimpleNamespace(sha256=W5200_V309_SHA256), code_base=0x00FFFFF8,
                                network=SimpleNamespace(enabled=True), quanta=0, _wap_udp=None,
+                               audio=SimpleNamespace(closed=False, stop=lambda _channel: None),
                                uc=SimpleNamespace(hook_add=lambda *args, **kwargs: object(),
                                                   hook_del=lambda hook: None))
 
-    settings, toggles = [], []
+    settings, toggles, controls = [], [], []
     ui = SimpleNamespace(configure_internet_gateway=lambda *values, **_: settings.append(values),
+                         configure_dialup_monitor=controls.append,
                          set_notice=lambda message: None, set_internet_enabled=toggles.append)
     original, replacement = machine(), machine()
     preferences = tmp_path / 'lg-w5200' / 'wap-gateway.json'
-    internet = WindowInternet(original, ui, tmp_path, preferences, transport_type=WapUdp)
+    internet = WindowInternet(original, ui, tmp_path, preferences, transport_type=WapUdp, dialup_monitor=True)
     assert settings == [('127.0.0.1', 9201, False)] and original._wap_udp is None
+    toggle_monitor, = controls
+    assert toggle_monitor() is True and original._wap_udp is None
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
         listener.bind(('127.0.0.1', 0))
         listener.settimeout(1)
@@ -181,12 +195,40 @@ def test_lg_window_uses_shared_gateway_callbacks(tmp_path):
         assert preferences.is_file()
         try:
             internet.toggle()
+            assert original._wap_udp.dialup_monitor.audio is original.audio
             original._wap_udp.send_at(1, b'first')
             assert listener.recv(20) == b'first'
             internet.rebind(replacement)
             assert original._wap_udp is None and replacement._wap_udp is not None
+            assert replacement._wap_udp.dialup_monitor.audio is replacement.audio
+            assert toggle_monitor() is False and replacement._wap_udp.dialup_monitor is None
             replacement._wap_udp.send_at(2, b'rebound')
             assert listener.recv(20) == b'rebound'
         finally:
             internet.close()
     assert toggles == [True, False, True, False]
+
+
+def test_dialup_audio_plays_live_through_sdl_without_recording(tmp_path, monkeypatch):
+    pytest.importorskip('pygame')
+    monkeypatch.setenv('SDL_AUDIODRIVER', 'dummy')
+    monkeypatch.setattr('w5200.dialup_audio.monotonic', lambda: 1.0)
+    audio = HostAudio({'playback': True, 'wav_dump': True}, lambda *args, **kwargs: None, tmp_path)
+    monitor = DialupAudio(audio)
+    try:
+        monitor.connect()
+        monitor.transmit(b'a long outbound datagram')
+        monitor.receive(b'a long inbound datagram')
+        monitor.transmit(b'rapid acknowledgment')
+        assert audio.backend == 'pygame.mixer'
+        assert set(audio.channels) == {'dialup-connect', 'dialup-send', 'dialup-receive'}
+        assert audio.counts['played'] == 3
+        assert not audio.wav_path.exists()
+        monitor.stop()
+        assert not audio.channels
+        audio.config['enabled'] = False
+        monitor.connect()
+        monitor.transmit(b'muted')
+        assert not audio.channels and audio.counts['played'] == 3
+    finally:
+        audio.close()

@@ -246,6 +246,16 @@ class HostAudio:
                 self._play(pcm, channel)
         return True
 
+    @property
+    def monitor_available(self):
+        return (not self.closed and self.config['enabled'] and self.config['playback']
+                and self.config['volume'] > 0 and self.backend != 'unavailable')
+
+    def play_monitor_pcm(self, pcm, *, channel):
+        """Play host-only PCM at the configured rate, outside guest audio captures."""
+        if pcm and self.monitor_available:
+            self._play(pcm, channel)
+
     def key(self, code, action):
         """Emit at most one fallback click per logical down/up transition."""
         if not isinstance(code, int) or not 0 <= code <= 65535 or action not in (0, 1):

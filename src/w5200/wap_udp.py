@@ -6,6 +6,7 @@ from struct import Struct
 from unicorn import UC_HOOK_CODE, UcError
 
 from phoneemu.wap_udp import DatagramTransport, MAX_DATAGRAM, WAP_UDP_PORT
+from .dialup_audio import DialupAudio
 from .models.lg_w5200.machine import W5200_V309_SHA256
 from .trace import Trap
 
@@ -38,6 +39,7 @@ class WapUdp(DatagramTransport):
         self.route = None
         self.awaiting_release = False
         self.ingress = deque()
+        self.dialup_monitor = None
 
     def attach(self, machine):
         if not supported(machine):
@@ -51,12 +53,20 @@ class WapUdp(DatagramTransport):
         self.start_replay(machine.quanta)
 
     def close(self):
+        self.set_dialup_monitor(False)
         if self.machine is not None:
             self.machine.uc.hook_del(self.hook)
             self.machine._wap_udp = None
             self.machine = self.hook = None
         self.ingress.clear()
         self.close_host()
+
+    def set_dialup_monitor(self, enabled):
+        if enabled and self.dialup_monitor is None:
+            self.dialup_monitor = DialupAudio(self.machine.audio)
+        elif not enabled and self.dialup_monitor is not None:
+            self.dialup_monitor.stop()
+            self.dialup_monitor = None
 
     def replace_live_socket(self, replacement):
         if self.socket is not None:
@@ -70,8 +80,12 @@ class WapUdp(DatagramTransport):
         if self.bound and not self.retiring:
             self.retiring = True
             self.machine.network.queue_wap(STOP_REPLY, bytes(1))
+            if self.dialup_monitor is not None:
+                self.dialup_monitor.stop()
 
     def reset_bearer(self):
+        if self.bound and not self.retiring and self.dialup_monitor is not None:
+            self.dialup_monitor.stop()
         self.ingress.clear()
         self.route = None
         self.bound = self.retiring = False
@@ -88,6 +102,8 @@ class WapUdp(DatagramTransport):
             m.network.queue_wap(RECEIVE, payload, datagram=data)
             self.awaiting_release = True
             self.counts['indicated'] += 1
+            if self.dialup_monitor is not None:
+                self.dialup_monitor.receive(data)
 
     def accept(self, data):
         self.record_ingress(self.machine.quanta, data)
@@ -135,6 +151,8 @@ class WapUdp(DatagramTransport):
             self.reset_bearer()
             self.bound = True
             network.queue_wap(START_REPLY, bytes(108))
+            if self.dialup_monitor is not None:
+                self.dialup_monitor.connect()
             return True
         if event == RECEIVE_DONE and self.awaiting_release:
             self.awaiting_release = False
@@ -164,8 +182,11 @@ class WapUdp(DatagramTransport):
             if self.route != route:
                 self.ingress.clear()
                 self.route = route
-            if self.send_at(m.quanta, m.read(pointer+offset, length)) == 0:
+            data = m.read(pointer+offset, length)
+            if self.send_at(m.quanta, data) == 0:
                 result = 0
+                if self.dialup_monitor is not None:
+                    self.dialup_monitor.transmit(data)
         m.network.queue_wap(SEND_REPLY, payload[8:12] + bytes([result, 0, 0, 0]), release=pointer)
 
     def snapshot(self):

@@ -51,6 +51,12 @@ off at startup unless explicitly enabled, and loopback is the default gateway.
 The shared gateway settings also allow an explicitly selected non-loopback
 endpoint.
 
+**Listen to dial-up** optionally renders the virtual start event as connection
+tones and short prefixes of forwarded and delivered datagrams as distinct FSK
+bursts. It follows the actual timing and direction of the bridged traffic.
+The synthesized audio plays through the host speaker at the emulator volume.
+`audio.wav` continues to capture handset audio only.
+
 ## Headless verification
 
 Use the same firmware input documented for the device. The regression starts

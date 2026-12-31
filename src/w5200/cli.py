@@ -159,7 +159,7 @@ def _main(argv=None):
             if supports_internet:
                 internet=WindowInternet(session.machine,ui,session.output,gateway_preference_path('lg-w5200'),
                                         transport_type=WapUdp,gateway=args.wap_udp_adapter,
-                                        allow_nonloopback=args.allow_nonloopback)
+                                        allow_nonloopback=args.allow_nonloopback,dialup_monitor=True)
                 if args.enable_internet:
                     try:
                         internet.toggle()

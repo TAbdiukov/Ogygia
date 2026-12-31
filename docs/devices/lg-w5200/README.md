@@ -136,6 +136,9 @@ The W5200 uses GSM circuit-switched data (CSD) for WAP. LG lists packet-based
 GPRS for the G5200 variant only. The bridge provides a virtual CSD link for
 plain Continuous WAP. The phone's IP and dial number satisfy the firmware
 profile, and the emulator's gateway setting determines the host UDP destination.
+For live audio, enable **Internet → Listen to dial-up** and open a page in
+the handset browser. You will hear simulated connection tones and bursts for
+outgoing and incoming WAP traffic. Turn the monitor off from the same menu.
 WTLS and Temporary (connectionless) WAP are outside the verified route. Close
 the browser before saving emulator state.
 [WAP evidence and diagnostics](wap.md) · [LG service manual, section 2.1](https://www.manualslib.com/manual/732847/Lg-G5200.html?page=9)

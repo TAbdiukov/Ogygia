@@ -42,6 +42,10 @@ Changes since [v0.4.0](v0.4.0.md).
   can enable Internet at startup. A cold-boot loopback run verified loading a
   page, following a link, exiting and reopening the browser.
   [Internet setup](../devices/lg-w5200/README.md#internet) · [Transport evidence](../devices/lg-w5200/wap.md)
+- **Live dial-up monitor.** **Internet → Listen to dial-up** plays simulated
+  connection tones and audio bursts triggered by live WAP traffic on the
+  W5200's virtual CSD link. It respects mute and volume.
+  [Internet setup](../devices/lg-w5200/README.md#internet)
 
 ## Alcatel OT-756
 

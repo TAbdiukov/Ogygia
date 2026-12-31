@@ -114,6 +114,24 @@ def test_internet_menu_has_toggle_and_gateway_on_supported_phones(ui):
         assert not ui.menu_open
 
 
+def test_internet_menu_shows_dialup_monitor_only_when_configured(ui):
+    ui.spec = replace(ui.spec, internet_supported=True)
+    ui._apply_zoom()
+    choices = iter((True, False))
+    ui.configure_dialup_monitor(lambda: next(choices))
+    assert list(ui.internet_items) == ['internet_toggle', 'internet_gateway', 'dialup_monitor']
+    pg = ui.pg
+    for enabled in (True, False):
+        tab = ui.menu_tabs['internet']
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=tab.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=tab.center)
+        row = ui.internet_items['dialup_monitor']
+        post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=row.center)
+        post(ui, pg.MOUSEBUTTONUP, button=1, pos=row.center)
+        assert ui.dialup_monitor_enabled is enabled
+        assert not ui.internet_enabled
+
+
 def test_internet_gateway_editor_probes_before_saving_and_cancels_without_applying(ui):
     from ot756.wap_udp import endpoint
 
