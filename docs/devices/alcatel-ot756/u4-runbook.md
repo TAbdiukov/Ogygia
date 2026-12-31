@@ -118,11 +118,11 @@ the root `summary.txt` after the run. If interrupted, use the command
 in that run's `RESUME.txt`.
 
 The first run prepared WAP successfully, then stopped during small form
-input. To retry with the updated GUI wake support, reuse its verified
+input. To retry with the corrected receive hook, reuse that run's verified
 preparation pair:
 
 ```powershell
-.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-194210-286228'
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-100317-630276'
 ```
 
 This starts a new campaign at the prepared F2 form. If typing stops with

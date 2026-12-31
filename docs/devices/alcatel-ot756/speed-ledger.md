@@ -1228,15 +1228,25 @@ zero and Thumb PC `0x03B39D6E` read the unsupported halfword
 `0x06000814`. No campaign cap fired.
 [Original reset-path evidence](queued-error-disable.md#validation-and-remaining-clock-boundary)
 
-**Inferred.** The final halfword access belongs to native error recovery.
-The run established the session and never reached the POST, so it gives no
-evidence about stock-heap allocation for the JAR. The U4 typing adapter can
-now call the existing native GUI timer from the verified NOR read return
-while the inline field still belongs to the same focused browser control and
-the GUI is in a proved receive wait. **Unknown.** What prevented typing
-progress after the slash and whether this wake path restores progress in
-the guest. The prepared pair was validated and copied on the host.
+**Confirmed.** Runs `out/u4/20261231-222143-295434` and
+`out/u4/20261231-100317-630276` reached the same stop at the same epoch with
+the native NOR wake available. The latter checkpoint retains GUI TCB
+`0x1BBC` interrupted at `0x0001B930`, the original receive's `MOVS R0,#0`
+and the typing hook's stop address. Browser controller 1 was on top of the
+active list while the current GUI binding was controller 2. That mismatch
+correctly deferred typing. The hook had already stopped the CPU, so the
+receive could be stopped again before it returned to native dispatch.
+
+**Inferred.** The repeated stop starved the guest watchdog refresh. The
+final halfword access belongs to native error recovery. The run gives no
+evidence about stock-heap allocation for the JAR.
+
+**Host compatibility.** The adapter now checks the live editor before
+stopping at the receive. An unavailable editor leaves native code running.
+The adapter rechecks ownership after a stop before calling any native text
+or timer code. The watchdog runs in firmware, and its unsupported reset
+access remains diagnostic.
 
 ```powershell
-.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-194210-286228'
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-100317-630276'
 ```

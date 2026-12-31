@@ -117,6 +117,10 @@ The host verifies the active browser, focused DOM input, native heap owners,
 text class `0x03FBF238` and original callback for modes 0 through 4.
 It keeps one outstanding character until native progress. An accepted
 event remains in the guest when host typing is cancelled or detached.
+The receive hook checks that the current editor can accept the pending
+character before stopping the CPU. A temporarily unbound field, a pinned
+allocation, or busy dispatch leaves the original receive running. The adapter
+checks ownership again before borrowing the CPU and its task's stack.
 The active document index at `0x033952E0` is a halfword. The Openwave
 event consumer at `0x03EC266E` and its document consumers read two bytes.
 On a retained Go To URL form, the four bytes there were `01 00 01 00`.

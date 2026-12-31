@@ -286,3 +286,32 @@ def test_transient_unbound_focus_defers_and_known_different_owner_cancels(host,m
     assert h.a.begin() is False and len(h.a.pending)==1 and not h.writes
     monkeypatch.setattr(module,'focused_text_target',lambda machine:dict(h.target,identity=('different',2)))
     assert h.a.begin() is False and not h.a.pending and not h.writes
+
+
+@pytest.mark.parametrize('blocked', ('unbound', 'pinned', 'dispatch-busy', 'native-event'))
+def test_unavailable_browser_target_does_not_stop_the_original_receive(host, monkeypatch, blocked):
+    h = host
+    h.target.update(kind='native_browser', read_only=False, lock_depth=0, encoding_is_numeric=False)
+    assert h.a.queue_text('F')['accepted'] == [ord('F')]
+    if blocked == 'unbound':
+        monkeypatch.setattr(module, 'focused_text_target', lambda machine: None)
+    elif blocked == 'pinned':
+        h.target['lock_depth'] = 1
+    elif blocked == 'dispatch-busy':
+        h.put(module.BROWSER_DISPATCH_BUSY, 1)
+    else:
+        h.put(module.BROWSER_PRIORITY_QUEUE, 1, 2)
+
+    monkeypatch.setattr(h.m.uc, 'emu_stop', lambda: pytest.fail('Original receive was stopped'))
+    before = h.m.cpu.save()
+    h.a._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending is None and h.a._handoff is None and h.a.active is None
+    assert len(h.a.pending) == 1 and h.m.cpu.save() == before and not h.writes
+
+    monkeypatch.setattr(module, 'focused_text_target', lambda machine: h.target)
+    h.target['lock_depth'] = 0
+    h.put(module.BROWSER_DISPATCH_BUSY, 0)
+    h.put(module.BROWSER_PRIORITY_QUEUE, 0, 2)
+    monkeypatch.setattr(h.m.uc, 'emu_stop', lambda: None)
+    h.a._boundary(h.m.uc, module.BOUNDARY, 2, None)
+    assert h.m.pending == ('stop', h.a._begin_token)

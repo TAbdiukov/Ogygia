@@ -360,6 +360,25 @@ class NativeTextInput:
                 and self._integer(BROWSER_PUMP_ENABLED, 1) == 1
                 and self._integer(BROWSER_CALLBACK_BUSY, 1) == 0)
 
+    def _admitted_target(self):
+        target = focused_text_target(self.machine)
+        if target is None:
+            return None  # A transient unbound redraw must run to completion.
+        waiting = getattr(self, 'browser_outstanding', None)
+        identity = self.pending[0]['target']['identity'] if waiting is None else waiting['identity']
+        if target['identity'] != identity:
+            self.counts['discarded_context'] += self.cancel_pending()
+            return None
+        if target.get('kind') != 'native_browser':
+            return target if waiting is None else None
+        if target['read_only']:
+            self.counts['native_rejected'] += self.cancel_pending()
+            return None
+        if (target['lock_depth'] != 0 or self._integer(BROWSER_DISPATCH_BUSY, 4) != 0
+                or (waiting is None and self._integer(BROWSER_PRIORITY_QUEUE, 2) != 0)):
+            return None
+        return target
+
     def _boundary(self, uc, address, size, data):
         if self.active or not self.enabled or size != 2:
             return
@@ -369,15 +388,20 @@ class NativeTextInput:
             if not self._can_advance_input():
                 return
             owner = self._safe_boundary()
-        except (ValueError, OverflowError):
-            return
-        if owner is not None:
+            if owner is None:
+                return
             if owner['timer_packet'] is not None and owner['timer_packet']['matched']:
                 self.wake_pending = None
                 return  # A real native GUI animation receipt keeps its handler.
-            self._handoff = 'begin'
-            self.machine.pending = ('stop', self._begin_token)
-            uc.emu_stop()
+            # A declined handoff would resume at this same instruction. Let it
+            # execute when the native editor is temporarily unavailable.
+            if self._admitted_target() is None:
+                return
+        except (ValueError, OverflowError):
+            return
+        self._handoff = 'begin'
+        self.machine.pending = ('stop', self._begin_token)
+        uc.emu_stop()
 
     def begin(self):
         """Called after normal Machine.run epoch, with its pending cleared."""
@@ -395,25 +419,12 @@ class NativeTextInput:
             self.wake_pending = None
             return False
         self._validate_code()
-        target = focused_text_target(self.machine)
+        target = self._admitted_target()
         if target is None:
-            return False  # A transient unbound native redraw is not a new owner.
+            return False
         waiting = getattr(self, 'browser_outstanding', None)
         work = self.pending[0] if waiting is None else waiting
-        identity = work['target']['identity'] if waiting is None else waiting['identity']
-        if target['identity'] != identity:
-            self.counts['discarded_context'] += self.cancel_pending()
-            return False
         browser = target.get('kind') == 'native_browser'
-        if browser and target['read_only']:
-            self.counts['native_rejected']+=self.cancel_pending()
-            return False
-        if waiting is not None and not browser:
-            return False
-        if browser and (target['lock_depth'] != 0
-                or self._integer(BROWSER_DISPATCH_BUSY,4) != 0
-                or (waiting is None and self._integer(BROWSER_PRIORITY_QUEUE,2) != 0)):
-            return False
         wake_timer_id = (None if owner['timer_packet'] is None
                          else owner['timer_packet']['timer_id'])
         kind = owner['kind']
