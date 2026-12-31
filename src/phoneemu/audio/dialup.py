@@ -1,9 +1,9 @@
-"""Host audio monitor for the virtual W5200 CSD bearer."""
+"""Host audio monitor for virtual circuit-switched data bearers."""
 
 from math import sin, tau
 from time import monotonic
 
-from phoneemu.audio.codecs import _pcm_bytes, fade_pcm_edges, synthesize_tone
+from .codecs import _pcm_bytes, fade_pcm_edges, synthesize_tone
 
 
 _CONNECT = 'dialup-connect'

@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import socket
 
+from .audio.dialup import DialupAudio
+
 
 MAX_DATAGRAM = 65507
 WAP_UDP_PORT = 9201
@@ -118,6 +120,8 @@ def replay_events(path):
 class DatagramTransport:
     """A connected socket or epoch-driven replay. The caller owns guest delivery."""
 
+    supports_dialup_monitor = False
+
     def __init__(self, args, output):
         self.address = (endpoint(args.wap_udp_adapter, args.allow_nonloopback)
                         if args.wap_udp_adapter is not None else None)
@@ -194,3 +198,39 @@ class DatagramTransport:
         self.log_at(epoch, 'out', data)
         self.counts['sent'] += 1
         return 0
+
+
+class CircuitSwitchedDatagramTransport(DatagramTransport):
+    """A datagram bridge whose guest-facing bearer uses dial-up."""
+
+    supports_dialup_monitor = True
+
+    def __init__(self, args, output):
+        super().__init__(args, output)
+        self.dialup_monitor = None
+
+    def set_dialup_monitor(self, audio):
+        self.dialup_disconnected()
+        self.dialup_monitor = DialupAudio(audio) if audio is not None else None
+
+    def dialup_connected(self):
+        if self.dialup_monitor is not None:
+            self.dialup_monitor.connect()
+
+    def dialup_disconnected(self):
+        if self.dialup_monitor is not None:
+            self.dialup_monitor.stop()
+
+    def dialup_received(self, data):
+        if self.dialup_monitor is not None:
+            self.dialup_monitor.receive(data)
+
+    def send_at(self, epoch, data):
+        result = super().send_at(epoch, data)
+        if result == 0 and self.dialup_monitor is not None:
+            self.dialup_monitor.transmit(data)
+        return result
+
+    def close_host(self):
+        self.set_dialup_monitor(None)
+        super().close_host()

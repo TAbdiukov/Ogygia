@@ -27,6 +27,10 @@ Changes since [v0.4.0](v0.4.0.md).
   used by all three 15pmm01.com gateways. Native OT-715 browsing loaded
   gtrxac.fi through each gateway.
   [Public gateway check](../devices/alcatel-ot715/wap-transport-findings.md#public-15pmm01com-gateways)
+- **Live dial-up monitor.** **Internet → Listen to dial-up** appears for
+  circuit-switched data adapters. It plays simulated connection tones and
+  bursts triggered by live traffic, with the emulator's volume and mute settings.
+  [Try it on the W5200](../devices/lg-w5200/README.md#internet)
 
 ## LG W5200
 
@@ -42,10 +46,6 @@ Changes since [v0.4.0](v0.4.0.md).
   can enable Internet at startup. A cold-boot loopback run verified loading a
   page, following a link, exiting and reopening the browser.
   [Internet setup](../devices/lg-w5200/README.md#internet) · [Transport evidence](../devices/lg-w5200/wap.md)
-- **Live dial-up monitor.** **Internet → Listen to dial-up** plays simulated
-  connection tones and audio bursts triggered by live WAP traffic on the
-  W5200's virtual CSD link. It respects mute and volume.
-  [Internet setup](../devices/lg-w5200/README.md#internet)
 
 ## Alcatel OT-756
 

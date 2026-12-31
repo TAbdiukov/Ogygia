@@ -346,9 +346,10 @@ See the [palette evidence and RGB values](screen-palettes.md).
   Selecting a remote preset enables **Allow remote gateways** in the editor.
   The Open ID probe checks the source IP against the invitation list before
   sending WAP Connect. With Internet off, gateways can be saved offline.
-  The W5200 also offers **Listen to dial-up**. The monitor is off at startup
-  and can be toggled during a connection. It plays simulated tones from the
-  live virtual bearer and follows the emulator's volume and mute settings.
+  **Listen to dial-up** appears when the Internet adapter supports a virtual
+  circuit-switched data bearer, currently on the W5200. The monitor is off at
+  startup and can be toggled during a connection. It plays simulated tones
+  from live bearer activity and follows the emulator's volume and mute settings.
   [15pmm01.com directory](https://15pmm01.com/wap/en/) ·
   [LG W5200 Internet setup](../devices/lg-w5200/README.md#internet) ·
   [OT-715 Internet setup](../devices/alcatel-ot715/README.md#internet) ·

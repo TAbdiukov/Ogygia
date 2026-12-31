@@ -70,7 +70,7 @@ class GatewayProbe:
 
 class WindowInternet:
     def __init__(self, machine, ui, output, preferences, *, transport_type, gateway=None,
-                 allow_nonloopback=False, dialup_monitor=False):
+                 allow_nonloopback=False):
         self.machine = machine
         self.ui = ui
         self.output = output
@@ -90,13 +90,13 @@ class WindowInternet:
         _, (host, port) = endpoint(gateway, allow_nonloopback)
         ui.configure_internet_gateway(host, port, allow_nonloopback, apply=self.apply_gateway,
                                       probe=self.probe_gateway)
-        if dialup_monitor:
+        if transport_type.supports_dialup_monitor:
             ui.configure_dialup_monitor(self.toggle_dialup_monitor)
 
     def toggle_dialup_monitor(self):
         enabled = not self.dialup_monitor_enabled
         if self.transport is not None:
-            self.transport.set_dialup_monitor(enabled)
+            self.transport.set_dialup_monitor(self.machine.audio if enabled else None)
         self.dialup_monitor_enabled = enabled
         return enabled
 
@@ -135,7 +135,7 @@ class WindowInternet:
             try:
                 transport.attach(self.machine)
                 if self.dialup_monitor_enabled:
-                    transport.set_dialup_monitor(True)
+                    transport.set_dialup_monitor(self.machine.audio)
             except BaseException:
                 transport.close()
                 raise
