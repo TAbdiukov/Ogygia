@@ -9,6 +9,7 @@ from time import monotonic
 from types import SimpleNamespace
 
 import pytest
+from unicorn import UC_HOOK_CODE
 
 from phoneemu.savestates import save_state
 from phoneemu.wap_window import WindowInternet
@@ -18,7 +19,8 @@ from w5200.input import LOGICAL_KEYS
 from w5200.machine import Machine
 from w5200.models.lg_w5200.machine import W5200_V309_SHA256
 from w5200.session import RuntimeSession
-from w5200.startup_settings import OPTIMIZED_HOME
+from w5200.startup_settings import (ACTIVE_PROFILE, COMMIT_PROFILE_SELECTION, OPTIMIZED_HOME,
+                                    PROFILE_BASE, PROFILE_SIZE)
 from w5200.state import before_save
 from w5200.trace import Trace
 from w5200.wap_udp import WapUdp
@@ -27,7 +29,7 @@ from w5200.wap_udp import WapUdp
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_optimized_startup_repairs_existing_profile_and_saves_english(tmp_path):
+def test_optimized_startup_selects_profile_one_and_saves_english(tmp_path):
     firmware = os.environ.get('W5200_FIRMWARE')
     if not firmware:
         pytest.skip('Set W5200_FIRMWARE to the external V309 BIF')
@@ -73,20 +75,23 @@ def test_optimized_startup_repairs_existing_profile_and_saves_english(tmp_path):
                   and caption((0, 112, 42, 128)) in ('215480bab5523f', '0541cd722930b8'), seconds=90)
             assert phone._startup_settings is None
 
-        def open_homepage():
+        def key(name):
             phone = session.machine
+            code = LOGICAL_KEYS[name]
+            completed = phone.callbacks.completed_keys
+            phone.queue_key(code, 1, name)
+            release_at = phone.virtual_ticks + 25
+            until(lambda: phone.virtual_ticks >= release_at)
+            phone.queue_key(code, 0, name)
+            until(lambda: phone.callbacks.completed_keys >= completed + 2)
+
+        def open_homepage():
             for name, headers in (
                 ('Soft1', ('0d1953554389e5', '5294ab4805c506')),
                 ('Digit8', ('8aa5b324308bfd', '1e986f65bbc540')),
                 ('Digit1', ()),
             ):
-                code = LOGICAL_KEYS[name]
-                completed = phone.callbacks.completed_keys
-                phone.queue_key(code, 1, name)
-                release_at = phone.virtual_ticks + 25
-                until(lambda: phone.virtual_ticks >= release_at)
-                phone.queue_key(code, 0, name)
-                until(lambda: phone.callbacks.completed_keys >= completed + 2)
+                key(name)
                 if headers:
                     until(lambda: caption((0, 0, 104, 20)) in headers)
 
@@ -103,12 +108,32 @@ def test_optimized_startup_repairs_existing_profile_and_saves_english(tmp_path):
             transport.close()
             transport = None
 
+            assert session.restart('reset_requested')
+            transport = attach()
+            boot()
+            phone = session.machine
+            for name in ('Soft1', 'Digit8', 'Digit4', 'Down', 'Soft1', 'Soft1'):
+                key(name)
+                settle_at = phone.virtual_ticks + 140
+                until(lambda: phone.virtual_ticks >= settle_at)
+            assert phone.read(ACTIVE_PROFILE, 1) == b'\x01'
+            transport.close()
+            transport = None
+
             assert session.restart('reset_requested', startup_mode='optimized-always',
                                    startup_preferences=preferences)
             assert session.startup_mode == 'optimized-always' and preferences.is_file()
             transport = attach()
+            phone = session.machine
+            selections = []
+            profile_two = PROFILE_BASE + PROFILE_SIZE
+            phone.uc.hook_add(UC_HOOK_CODE, lambda *_: selections.append((
+                phone.read(ACTIVE_PROFILE, 2), phone.read(profile_two, PROFILE_SIZE))),
+                begin=COMMIT_PROFILE_SELECTION, end=COMMIT_PROFILE_SELECTION)
             boot()
-            assert session.machine.read(0x081325BA, 1) == session.machine.read(0x080D7A55, 1) == b'\x01'
+            assert selections == [(b'\x01\x00', phone.read(profile_two, PROFILE_SIZE))]
+            assert phone.read(0x081325BA, 1) == phone.read(0x080D7A55, 1) == b'\x01'
+            assert phone.read(ACTIVE_PROFILE, 1) == b'\x00'
             open_homepage()
             until(lambda: transport.counts['sent'] >= 4 and transport.counts['pulled'] >= 2)
             assert any(p.payload.startswith(bytes([GET, len(OPTIMIZED_HOME)]) + OPTIMIZED_HOME)
@@ -122,9 +147,10 @@ def test_optimized_startup_repairs_existing_profile_and_saves_english(tmp_path):
             assert session.restart('reset_requested', startup_mode='no-action')
             boot()
             assert session.machine.read(0x081325BA, 1) == session.machine.read(0x080D7A55, 1) == b'\x01'
-            assert OPTIMIZED_HOME in session.machine.read(0x08143684, 40)
-            assert session.machine.read(0x08143729, 4) == b'\x7f\x00\x00\x01'
-            assert session.machine.read(0x0814377C, 5) == b'\x02\x00\x01\x12\x3f'
+            assert session.machine.read(ACTIVE_PROFILE, 1) == b'\x00'
+            assert OPTIMIZED_HOME in session.machine.read(PROFILE_BASE + 0x18, 40)
+            assert session.machine.read(PROFILE_BASE + 0xBD, 4) == b'\x7f\x00\x00\x01'
+            assert session.machine.read(PROFILE_BASE + 0x110, 5) == b'\x02\x00\x01\x12\x3f'
         finally:
             if transport is not None:
                 transport.close()

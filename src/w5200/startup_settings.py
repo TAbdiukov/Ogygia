@@ -1,4 +1,4 @@
-"""Native V309 startup presets for the active WAP profile and UI language."""
+"""Native V309 startup presets for WAP Profile 1 and UI language."""
 
 from unicorn import UC_HOOK_CODE, UcError
 
@@ -9,10 +9,13 @@ from .trace import Trap
 
 PROFILES_LOADED = 0x011C8BE8  # Epilogue after task 64 copies all five WAP profiles.
 PHONE_SETTINGS_LOADED = 0x01134CC6  # Task 64 has installed the saved language record.
+COMMIT_PROFILE_SELECTION = 0x011C8E50
 SAVE_PROFILES = 0x011C8EB0   # Send the settings to the native storage task.
 SET_LANGUAGE = 0x0113AEB4
 LANGUAGE = 0x081325BA
 ACTIVE_PROFILE = 0x08142C6C
+PENDING_PROFILE = ACTIVE_PROFILE + 1
+DEFAULT_PROFILE = 0  # Native indices are zero-based. The handset displays Profile 1.
 PROFILE_BASE = 0x0814366C
 PROFILE_SIZE = 0x1C4
 PROFILE_COUNT = 5
@@ -86,7 +89,7 @@ class StartupSettings:
         index = m.read(ACTIVE_PROFILE, 1)[0]
         if index >= PROFILE_COUNT:
             raise Trap(f'Invalid W5200 active WAP profile {index}')
-        base = PROFILE_BASE + index * PROFILE_SIZE
+        base = PROFILE_BASE + DEFAULT_PROFILE * PROFILE_SIZE
         changes = []
         for name, offset, factory, optimized in (
             ('homepage', HOME, FACTORY_HOME, bytes([len(OPTIMIZED_HOME)]) + OPTIMIZED_HOME + b'\0'),
@@ -105,10 +108,20 @@ class StartupSettings:
             if current != target:
                 m.write(base + offset, target)
                 changes.append(name)
+        captions = {number: str(number + 1) for number in range(PROFILE_COUNT)}
+        with apply_setting('W5200', 'WAP profile ID', index, DEFAULT_PROFILE,
+                           original=self.original, captions=captions) as selected:
+            if selected:
+                # Supply the native confirmation input without opening the profile editor.
+                m.write(PENDING_PROFILE, bytes([DEFAULT_PROFILE]))
+                yield COMMIT_PROFILE_SELECTION, ()
+            if selected or changes:
+                yield SAVE_PROFILES, ()
+                m.trace('host', 'startup_wap_profile_queued', previous_profile=index + 1,
+                        profile=DEFAULT_PROFILE + 1, fields=changes)
         if changes:
-            yield SAVE_PROFILES, ()
-            m.trace('host', 'startup_wap_profile_queued', profile=index + 1, fields=changes)
-            print(f'[W5200] Startup settings applied to WAP profile {index + 1}: {", ".join(changes)}', flush=True)
+            print(f'[W5200] Startup settings applied to WAP profile {DEFAULT_PROFILE + 1}: {", ".join(changes)}',
+                  flush=True)
 
     def apply_language(self):
         m = self.machine

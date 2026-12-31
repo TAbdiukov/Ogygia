@@ -163,6 +163,19 @@ semantic bytes; its final padding byte is not part of the key contract. Pool ide
 encoding helper requires the actual pool/class rather than inventing ownership.
 Runtime evidence takes precedence if that inferred allocation contract changes.
 
+## Keypad availability on Home
+
+In headless V309 runs, the original Menu key opened Home's menu after 120
+seconds of guest timer time in both **No action** and **Optimized defaults on
+first startup only**. **Flip closed** set the native flip byte at `0x08139A33`
+and the original UI ignored the Menu key until **Flip open** cleared it.
+
+The firmware also has a Keyguard handler at `0x011DCF94`. Home event `0x2132`
+can launch it from `0x01132A54`. The checked Home key routes, the two-minute
+idle run and a scan of 7,280 named firmware resources exposed no producer for
+that event or persistent automatic-lock setting. This leaves other event
+sources and longer timeouts unverified.
+
 ## Hidden host-window validation
 
 `tests/test_host_ui.py` exercises the actual Pygame event queue using SDL's

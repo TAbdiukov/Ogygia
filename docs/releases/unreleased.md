@@ -46,10 +46,10 @@ Changes since [v0.4.0](v0.4.0.md).
   can enable Internet at startup. A cold-boot loopback run verified loading a
   page, following a link, exiting and reopening the browser.
   [Internet setup](../devices/lg-w5200/README.md#internet) · [Transport evidence](../devices/lg-w5200/wap.md)
-- **Startup optimizations.** The W5200 can fill the missing guest dial-up
-  settings behind **Invalid settings** and select English. Apply **Optimized
-  defaults every startup** to repair an existing profile. Fresh storage uses
-  the optimized preset on first boot by default.
+- **Startup optimizations.** The W5200 selects WAP Profile 1 and English,
+  and fills missing dial-up fields in that profile. Apply **Optimized defaults
+  every startup** on existing storage. Fresh storage uses the optimized preset
+  on first boot by default.
   [WAP profile setup](../devices/lg-w5200/README.md#internet)
 
 ## Alcatel OT-756

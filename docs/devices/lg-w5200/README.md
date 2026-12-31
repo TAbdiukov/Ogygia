@@ -115,14 +115,15 @@ connection. The default is `127.0.0.1:9201`. Select **Internet → Enable Intern
 to connect. The dashboard's **Launch settings…** can enable Internet at startup.
 Gateway preferences are saved separately for each phone model.
 
-The default **Emulation → Optimizations** preset prepares the active WAP
-profile and selects English on the first startup with fresh NVRAM. If an
+The default **Emulation → Optimizations** preset selects WAP **Profile 1**
+and English on the first startup with fresh NVRAM. If an
 existing phone displays **Неверные настройки** (Invalid settings), select
 **Optimized defaults every startup**, apply it, and confirm the reboot. The
-preset fills an empty homepage with `http://gtrxac.fi/`, a zero IP address with
-`127.0.0.1`, and an empty dial number with `123`. The firmware saves the profile
-and English to NVRAM. **No action** uses the saved handset settings on later
-boots. The Dashboard also offers this preset under **Launch settings…**.
+preset fills Profile 1's empty homepage with `http://gtrxac.fi/`, a zero IP
+address with `127.0.0.1`, and an empty dial number with `123`. The firmware
+saves the selection, profile settings and English to NVRAM. **No action** uses
+the saved handset settings on later boots. The Dashboard also offers this
+preset under **Launch settings…**.
 
 On the handset, **Internet → Home** opens the profile homepage. Use
 **Go to URL** to enter another page. With **Emulation → Direct typing**
