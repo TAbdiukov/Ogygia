@@ -64,6 +64,7 @@ def test_uses_bundled_and_saved_rows_until_the_thirtieth_day(tmp_path, immediate
     assert directory.refreshing and directory.poll()
     assert len(fetched) == 1 and path.exists()
     assert directory.entries[0].service == 'Example Lite'
+    assert directory.last_updated == '2027-01-30 03:07 UTC'
 
     reopened = wap_directory.GatewayDirectory(path, download=download, clock=lambda: now)
     reopened.open()
@@ -96,6 +97,7 @@ def test_failed_refresh_preserves_valid_disk_cache(tmp_path, immediate_worker, b
     assert directory.poll()
     valid = path.read_bytes()
     last_entries = directory.entries
+    last_updated = directory.last_updated
 
     def download():
         if isinstance(broken, OSError):
@@ -106,6 +108,7 @@ def test_failed_refresh_preserves_valid_disk_cache(tmp_path, immediate_worker, b
     directory.refresh()
     assert directory.poll() and not directory.refreshing
     assert notice in directory.notice and path.read_bytes() == valid and directory.entries == last_entries
+    assert directory.last_updated == last_updated
 
 
 def test_popup_refresh_is_keyboard_accessible_and_keeps_selection_unapplied(tmp_path, immediate_worker):

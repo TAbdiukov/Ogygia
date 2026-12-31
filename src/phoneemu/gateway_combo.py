@@ -15,7 +15,7 @@ _REFRESH = 'refresh'
 _HEADER_HEIGHT = 26
 _SINGLE_LINE = 28
 _LINE_PITCH = 16
-_FOOTER_HEIGHT = 36
+_FOOTER_HEIGHT = 50
 
 
 @dataclass(frozen=True)
@@ -33,12 +33,13 @@ class GatewayCombo:
         self.selected = None
         self.offset = 0
 
-    def layout(self, field, bounds):
+    def layout(self, field, bounds, *, font=None):
         self.field = field
         if field is None:
             self.close()
             return
         self.bounds = bounds
+        self.font = font
         self.arrow = self.pg.Rect(field.right - 26, field.y, 26, field.height)
         if self.selected is not None:
             self._layout_popup()
@@ -58,10 +59,12 @@ class GatewayCombo:
                         '': _GatewayChoice('Enter a custom gateway…', None)}),
         )
         self.choices = {key: choice for _, section in sections for key, choice in section.items()}
-        row_heights = {key: _SINGLE_LINE + _LINE_PITCH * len(choice.notes)
-                       for key, choice in self.choices.items()}
-        content_height = len(sections) * _HEADER_HEIGHT + sum(row_heights.values())
         width = min(455, bounds.width - 12)
+        self.notes = {key: tuple(line for note in choice.notes for line in
+                                 (wrap_lines(self.font, note, width - 31) if self.font else (note,)))
+                      for key, choice in self.choices.items()}
+        row_heights = {key: _SINGLE_LINE + _LINE_PITCH * len(lines) for key, lines in self.notes.items()}
+        content_height = len(sections) * _HEADER_HEIGHT + sum(row_heights.values())
         height = min(content_height + _FOOTER_HEIGHT + 10, bounds.height - 12)
         top = field.bottom + 2 if field.bottom + height + 2 <= bounds.bottom else field.top - height - 2
         self.popup = self.pg.Rect(field.right - width, top, width, height).clamp(bounds.inflate(-12, -12))
@@ -215,7 +218,7 @@ class GatewayCombo:
             y = row.top + _SINGLE_LINE // 2
             screen.blit(headline, headline.get_rect(midleft=(row.left + 8, y)))
             screen.blit(address, address.get_rect(midright=(row.right - 8, y)))
-            for i, note in enumerate(choice.notes, 1):
+            for i, note in enumerate(self.notes[key], 1):
                 text = fit_text(font, note, row.width - 16, MUTED)
                 screen.blit(text, text.get_rect(midleft=(row.left + 8, y + i * _LINE_PITCH)))
         screen.set_clip(clip)
@@ -223,6 +226,11 @@ class GatewayCombo:
             height = self.viewport.height * self.viewport.height // (self.viewport.height + self.max_offset)
             top = self.viewport.top + (self.viewport.height - height) * self.offset // self.max_offset
             pg.draw.rect(screen, BORDER, (self.viewport.right - 3, top, 3, height), border_radius=2)
-        notice = self.directory.notice or 'Cached directory · refreshes after 30 days'
+        x, y = self.viewport.left + 8, self.viewport.bottom + 4
+        updated = f'Last updated {self.directory.last_updated}'
+        screen.blit(fit_text(font, updated, self.viewport.width - 16, MUTED), (x, y))
+        notice = self.directory.notice
+        if not notice:
+            return
         for i, line in enumerate(wrap_lines(font, notice, self.viewport.width - 16)[:2]):
-            screen.blit(font.render(line, True, MUTED), (self.viewport.left + 8, self.viewport.bottom + 4 + i * 15))
+            screen.blit(font.render(line, True, MUTED), (x, y + (i + 1) * 15))

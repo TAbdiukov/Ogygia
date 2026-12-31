@@ -946,7 +946,7 @@ class SharedPhoneWindow:
                                        self.socket_rect.width - 128, 32)
         self.socket_port_rect = pg.Rect(self.socket_rect.left + 112, self.socket_rect.top + 118,
                                        self.socket_rect.width - 128, 32)
-        self.gateway_combo.layout(self.socket_host_rect if gateway else None, self.screen.get_rect())
+        self.gateway_combo.layout(self.socket_host_rect if gateway else None, self.screen.get_rect(), font=self.small)
         self.gateway_nonloopback_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.top + 119,
                                                self.socket_rect.width - 32, 28)
         self.gateway_probe_rect = pg.Rect(self.socket_rect.left + 16, self.socket_rect.bottom - 46, 80, 30)

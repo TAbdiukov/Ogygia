@@ -163,6 +163,11 @@ menu. The window records datagrams in `wap-udp-*.jsonl` under the run's output
 directory. The Open ID preset checks the gateway's invitation allowlist before
 probing WSP. [Open ID invitation protocol](../../shared/shared-host-window.md#open-id-wap-invitations)
 
+All three 15pmm01.com WAP presets passed a live gateway probe and loaded
+gtrxac.fi in the native browser with a connection-oriented GPRS profile.
+Results depend on the requested site and gateway.
+[Public gateway check](wap-transport-findings.md#public-15pmm01com-gateways)
+
 For the loopback fixture, start the receiver with `profiles/ot715.json`, use a
 connection-oriented GPRS profile in the phone, and open `http://origin.test/`
 from the phone's Internet menu. The KK188451 browser renders the compiled deck

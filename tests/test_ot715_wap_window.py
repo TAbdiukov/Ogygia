@@ -86,6 +86,25 @@ def test_gateway_probe_negotiates_wsp_1_0_and_disconnects(tmp_path):
             probe.close()
 
 
+@pytest.mark.parametrize('probe_type', (OT715Probe, OT756Probe))
+def test_gateway_probe_verifies_the_outstanding_connect_transaction(probe_type):
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.settimeout(1)
+        probe = probe_type((socket.AF_INET, listener.getsockname()))
+        try:
+            _, peer = listener.recvfrom(32)
+            listener.sendto(bytes.fromhex('1c 80 01'), peer)
+            assert probe.poll() is None
+            assert listener.recv(32) == bytes.fromhex('1c 00 01')
+            listener.sendto(bytes.fromhex('16 80 01 02 01 00 00'), peer)
+            assert probe.poll() == 'Gateway replied to WAP Connect.'
+            assert listener.recv(32) == bytes.fromhex('18 00 01')
+            assert listener.recv(32) == bytes.fromhex('0e 00 02 00 05 01')
+        finally:
+            probe.close()
+
+
 @pytest.mark.parametrize(('regular_probe', 'version'), [(OT715Probe, 0x10), (OT756Probe, 0x13)])
 @pytest.mark.parametrize('host', ['wap.open.id.au', 'gateway.example'])
 def test_named_gateway_saves_without_dns_and_forwards_to_the_regular_probe(tmp_path, monkeypatch,

@@ -36,13 +36,14 @@ class GatewayPreset:
         return format_gateway(self.host, self.port)
 
 
-# Snapshot of https://15pmm01.com/wap/en/ with concise descriptions for offline use.
-_BUNDLED_AT = int(datetime(2026, 12, 30, tzinfo=timezone.utc).timestamp())
+# Snapshot of the Description column at https://15pmm01.com/wap/en/.
+_BUNDLED_AT = int(datetime(2026, 12, 31, 3, 7, tzinfo=timezone.utc).timestamp())
 _BUNDLED = (
     GatewayPreset('176.103.221.33', 9201, 'WAP Gateway', 'HTML phones', 'Classic WAP gateway'),
-    GatewayPreset('91.216.248.124', 9201, 'WAP Lite Gateway', 'WML phones', 'Text only'),
+    GatewayPreset('91.216.248.124', 9201, 'WAP Lite Gateway', 'WML phones',
+                  'For phones without HTML support (text only)'),
     GatewayPreset('62.84.172.85', 9201, 'WAP Extra Lite Gateway', 'Very old WML phones',
-                  'Text only for phones with very little memory'),
+                  'For very memory-limited WML phones such as the Nokia 7110 (text only)'),
 )
 
 
@@ -165,6 +166,7 @@ def _read_cache(path):
     stamp, rows = cache['fetched_at'], cache['gateways']
     if type(stamp) is not int or stamp < 0 or not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ENTRIES:
         raise ValueError('Invalid WAP gateway cache')
+    datetime.fromtimestamp(stamp, timezone.utc)
     return stamp, _check_entries(tuple(_preset(**row) for row in rows))
 
 
@@ -192,12 +194,16 @@ class GatewayDirectory:
         self._last_attempt = None
         self._results = SimpleQueue()
 
+    @property
+    def last_updated(self):
+        return datetime.fromtimestamp(self.fetched_at, timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
+
     def open(self):
         try:
             stamp, entries = _read_cache(self.path)
         except FileNotFoundError:
             pass
-        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+        except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
             if not self.notice:
                 self.notice = 'Could not read the cache. Showing previous gateways.'
         else:

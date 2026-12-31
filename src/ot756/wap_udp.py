@@ -2,7 +2,6 @@
 
 from argparse import Namespace
 from collections import deque
-from time import monotonic
 from uuid import uuid4
 
 from unicorn import UC_HOOK_CODE
@@ -12,6 +11,7 @@ from phoneemu import wap_gateway
 from phoneemu.wap_gateway import DEFAULT_GATEWAY as LOOPBACK_RECEIVER, load_gateway_preferences
 from phoneemu.wap_udp import (MAX_DATAGRAM, DatagramTransport, add_arguments,
                               connect_udp as _connect_udp, enabled, endpoint, replay_events)
+from phoneemu.wap_window import GatewayProbe as WspGatewayProbe
 from .flash import replace_storage_file
 
 
@@ -44,66 +44,8 @@ def save_gateway_preferences(path, gateway, allow_nonloopback):
     wap_gateway.save_gateway_preferences(path, gateway, allow_nonloopback, replace=replace_storage_file)
 
 
-def _probe_uintvar(payload, offset):
-    value = 0
-    for end, octet in enumerate(payload[offset:offset + 5], offset + 1):
-        value = (value << 7) | (octet & 0x7f)
-        if not octet & 0x80:
-            if value <= 0xffffffff:
-                return value, end
-            break
-    raise ValueError('Gateway returned an invalid WSP ConnectReply.')
-
-
-def _probe_session(payload):
-    """Return the wire session ID after checking the ConnectReply lengths."""
-    _, session_end = _probe_uintvar(payload, 1)
-    capabilities, offset = _probe_uintvar(payload, session_end)
-    headers, offset = _probe_uintvar(payload, offset)
-    if offset + capabilities + headers != len(payload):
-        raise ValueError('Gateway returned an invalid WSP ConnectReply.')
-    return payload[1:session_end]
-
-
-class GatewayProbe:
-    """One WSP Connect on an independent UDP socket with no origin request."""
-
-    def __init__(self, address, *, timeout=3):
-        self.socket = _connect_udp(address)
-        try:
-            # Complete class-2 Invoke, fresh TID 1, WSP 1.3 and empty caps/headers.
-            self.socket.send(bytes.fromhex('0e 00 01 22 01 13 00 00'))
-        except BaseException:
-            self.close()
-            raise
-        self.deadline = monotonic() + timeout
-
-    def poll(self):
-        if monotonic() >= self.deadline:
-            raise TimeoutError('No WSP ConnectReply within the probe timeout.')
-        for _ in range(8):
-            try:
-                reply = self.socket.recv(65535)
-            except BlockingIOError:
-                return None
-            if len(reply) < 3 or reply[1:3] != b'\x80\x01':
-                raise ValueError('Gateway returned an unexpected UDP reply.')
-            if reply[0] in (0x18, 0x19) and len(reply) == 3:
-                continue  # An Invoke acknowledgment can precede the Result.
-            if reply[0] & ~0x05 != 0x12 or reply[3:4] != b'\x02':
-                raise ValueError('Gateway did not return a complete WSP ConnectReply.')
-            session = _probe_session(reply[3:])
-            # Acknowledge the Result, then release the probe's WSP session.
-            try:
-                self.socket.send(b'\x18\x00\x01')
-                self.socket.send(b'\x0e\x00\x02\x00\x05' + session)
-            except OSError:
-                return 'Got WAP ConnectReply. Session cleanup send failed.'
-            return 'Gateway replied to WAP Connect.'
-        return None
-
-    def close(self):
-        self.socket.close()
+class GatewayProbe(WspGatewayProbe):
+    wsp_version = 0x13
 
 
 def receive_task(machine, task):

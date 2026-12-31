@@ -222,14 +222,14 @@ def test_gateway_probe_rejects_invalid_reply_and_has_a_deadline(monkeypatch):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as listener:
         listener.bind(('127.0.0.1', 0))
         listener.settimeout(2)
-        monkeypatch.setattr(wap_udp, 'monotonic', lambda: 5)
+        monkeypatch.setattr('phoneemu.wap_window.monotonic', lambda: 5)
         probe = wap_udp.GatewayProbe((socket.AF_INET, listener.getsockname()))
         try:
             _, peer = listener.recvfrom(128)
             listener.sendto(b'\x16\x80\x01\x02\x01\x01\x00', peer)
             with pytest.raises(ValueError, match='invalid WSP ConnectReply'):
                 probe.poll()
-            monkeypatch.setattr(wap_udp, 'monotonic', lambda: 8)
+            monkeypatch.setattr('phoneemu.wap_window.monotonic', lambda: 8)
             with pytest.raises(TimeoutError, match='No WSP ConnectReply'):
                 probe.poll()
         finally:

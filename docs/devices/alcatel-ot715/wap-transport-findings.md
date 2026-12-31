@@ -1,5 +1,28 @@
 # OT-715 WAP transport findings
 
+## Public 15pmm01.com gateways
+
+On 2026-12-31 the shared gateway probe received a transaction-ID verification
+request (`1c 80 01`) from each of the three published UDP endpoints. The
+previous probe treated this acknowledgement as a failed Connect. Sending the
+matching verification acknowledgement (`1c 00 01`) let each endpoint finish
+the WSP connection. The test disconnects its separate session after the
+reply. [Provider directory](https://15pmm01.com/wap/en/) ·
+[WTP transaction verification](https://www.openmobilealliance.org/release/Browser_Protocol_Stack/V2_1-20110315-A/WAP-224-WTP-20020827-a.pdf#page=59)
+
+Three headless KK188451 runs restored the same connection-oriented GPRS
+browser checkpoint. All three gateways completed a native WSP session and
+displayed gtrxac.fi in the phone's LCD. The browser received a compiled WML
+deck, acknowledged it, then requested the page's logo. This route uses the
+existing OT-715 transport.
+
+A separate wire check used the guest's recorded Connect capabilities to test
+11 URLs against the three gateways. It received 21 successful replies, three
+redirects, two not-found replies and four bad-gateway replies. Three requests
+timed out. These counts describe the first gateway reply per URL and gateway.
+They do not establish that the handset followed each redirect or rendered each
+page. [WSP status assignments](https://www.openmobilealliance.org/tech/affiliates/wap/wap-230-wsp-20010705-a.pdf#page=103)
+
 ## 1. Question and short answer
 
 Can Openwave on the OT-715 fetch and submit WAP content through a local

@@ -6,6 +6,7 @@ The older diagnostic window remains available to historical probes.
 """
 from dataclasses import dataclass
 from hashlib import sha256
+from time import monotonic
 from types import SimpleNamespace
 
 from phoneemu.controls import numpad_digit
@@ -18,6 +19,8 @@ from .persistence import supports_storage
 from .profile import sim_selection_available
 
 
+STARTUP_QUEUE_TARGET = 800
+QUEUE_PROGRESS_INTERVAL = 0.2
 UNLOCKED_CONTACTS = {
     'left_soft': 18, 'up': 16, 'right_soft': 24,
     'left': 14, 'select': 15, 'right': 17,
@@ -184,6 +187,9 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._on_key_event = on_key_event
         self._view = _WindowDisplay(machine, scale, output_dir)
         unlocked = machine.profile.variant == 'alnl1-unlocked'
+        self.STATUS_DETAIL_HEIGHT = 20 if unlocked else 0
+        self._queue_sequence = None
+        self._next_queue_progress = 0
         spec = PhoneWindowSpec(title='Alcatel OT-208', keymap_factory=OT208HostKeyMap,
             rows=UNLOCKED_ROWS if unlocked else ORIGINAL_ROWS, labels=LABELS,
             validate_scale=validate_scale, menu_names=('scale', 'numpad'),
@@ -356,6 +362,9 @@ class OT208SharedWindow(SharedPhoneWindow):
         self._action = None
         self._input_enabled = True
         self._view = _WindowDisplay(machine, self.scale_mode, self.output_dir)
+        self._queue_sequence = None
+        self._next_queue_progress = 0
+        self.set_status_detail('')
         controls = {'variant': machine.profile.variant, 'on_key_event': self._host_key_event}
         super().rebind_display(self._view, {'input': controls})
         self._sync_sim_state()
@@ -364,6 +373,21 @@ class OT208SharedWindow(SharedPhoneWindow):
             self.set_input_enabled(False)
             self.set_status(PHONE_OFF_REBOOT_STATUS)
 
+    def _show_queue_progress(self):
+        evidence = getattr(self.machine, 'queue_evidence', None)
+        if evidence is None:
+            return
+        sequence = evidence.exchanges[-1]['send_sequence'] if evidence.exchanges else 0
+        progress = min(sequence, STARTUP_QUEUE_TARGET)
+        if self._queue_sequence is not None and progress <= self._queue_sequence:
+            return
+        now = monotonic()
+        if progress < STARTUP_QUEUE_TARGET and now < self._next_queue_progress:
+            return
+        self._queue_sequence = progress
+        self._next_queue_progress = now + QUEUE_PROGRESS_INTERVAL
+        self.set_status_detail(f'Startup queue progress: {progress}/{STARTUP_QUEUE_TARGET}')
+
     def present(self):
         if self._input_enabled and getattr(self.machine, 'powered_off', False) is not True:
             native_audio_bridge.service_host(self.machine)
@@ -371,6 +395,7 @@ class OT208SharedWindow(SharedPhoneWindow):
             if notice is not None and not self.notice:
                 self.set_notice('Audio: '+notice, timeout=None)
         self._view.refresh()
+        self._show_queue_progress()
         super().present()
 
     def close(self):

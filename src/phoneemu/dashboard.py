@@ -434,7 +434,7 @@ class Dashboard(LibraryWindow):
                     self.paint_text(GATEWAY_ENTRY_HINT, row.x + 12, row.centery,
                                     font=self.small, color=MUTED, width=label_width)
                 gateway_field = area
-                self.gateway_combo.layout(area, self.screen.get_rect())
+                self.gateway_combo.layout(area, self.screen.get_rect(), font=self.small)
                 self.gateway_combo.draw_field(self.screen, self.small, values[option.name], focused=focused)
                 self.buttons.append((row, lambda index=index: self.focus_launch_setting(index)))
                 continue

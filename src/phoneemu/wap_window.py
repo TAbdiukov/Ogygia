@@ -21,16 +21,18 @@ def _uintvar(payload, offset):
 
 
 class GatewayProbe:
-    """Probe using a separate WSP 1.0 session and no page request."""
+    """Probe using a separate WSP session and no page request."""
 
-    def __init__(self, address):
+    wsp_version = 0x10
+
+    def __init__(self, address, *, timeout=3):
         self.socket = connect_udp(address)
         try:
-            self.socket.send(bytes.fromhex('0e00012201100000'))
-        except OSError:
+            self.socket.send(bytes((0x0E, 0, 1, 0x22, 1, self.wsp_version, 0, 0)))
+        except BaseException:
             self.close()
             raise
-        self.deadline = monotonic() + 3
+        self.deadline = monotonic() + timeout
 
     def poll(self):
         if monotonic() >= self.deadline:
@@ -42,7 +44,10 @@ class GatewayProbe:
                 return None
             if len(reply) < 3 or reply[1:3] != b'\x80\x01':
                 raise ValueError('Gateway returned an unexpected UDP reply.')
-            if reply[0] in (0x18, 0x19) and len(reply) == 3:
+            if len(reply) == 3 and reply[0] in (0x18, 0x19, 0x1C, 0x1D):
+                if reply[0] & 0x04:
+                    # WTP Ack with TIDve. Echo TIDok for this outstanding Connect.
+                    self.socket.send(b'\x1c\x00\x01')
                 continue
             if reply[0] & ~0x05 != 0x12 or reply[3:4] != b'\x02':
                 raise ValueError('Gateway did not return a complete WSP ConnectReply.')

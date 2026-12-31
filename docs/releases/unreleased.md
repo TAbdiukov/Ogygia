@@ -18,8 +18,14 @@ Changes since [v0.4.0](v0.4.0.md).
   offline. The picker refreshes it after 30 days or on request and retains
   the previous entries if the refresh fails. Descriptions appear on their
   own line, and the **Refresh** button includes a circular-arrow icon.
+  The 15pmm01.com directory shows its last successful update in UTC and
+  uses the provider's Description column for bundled and refreshed entries.
   The invite-only `wap.open.id.au` preset identifies Tim Abdiukov's gateway.
   [WAP settings](../shared/shared-host-window.md#menu-bar)
+- **WAP gateway test.** The probe now answers the WAP transaction-ID check
+  used by all three 15pmm01.com gateways. Native OT-715 browsing loaded
+  gtrxac.fi through each gateway.
+  [Public gateway check](../devices/alcatel-ot715/wap-transport-findings.md#public-15pmm01com-gateways)
 
 ## LG W5200
 
@@ -55,6 +61,13 @@ Changes since [v0.4.0](v0.4.0.md).
   A **Commit** step shows the final storage drain after byte verification.
   Java installation and its saved-file check stay under **Install**.
   [File transfer](../devices/alcatel-ot756/file-transfer.md)
+
+## Alcatel OT-208
+
+- **Startup queue progress.** The unlocked phone window displays the
+  acknowledged send sequence from the console, up to an 800-step startup
+  reference.
+  [OT-208 controls](../devices/alcatel-ot208/README.md#controls-and-host-features)
 
 ## Research
 

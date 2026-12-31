@@ -90,6 +90,11 @@ requests. [Clock domains](clock-domain-evidence.md) · [HLE access](hle-access.m
 
 ## Controls and host features
 
+The unlocked phone window shows startup queue progress out of 800. It uses
+the same observed send sequence as the console's **OT-208 queue transfer**
+messages. The 800-step reference tracks startup activity. The native screen
+and status line indicate when the phone is ready for use.
+
 **SIM → Why start without a SIM?** explains the native **Insert SIM → Enter**
 route. **Phone → Change language…** shows the native English selection.
 [No-SIM instructions](no-sim-instructions.md) · [Language instructions](language-instructions.md)

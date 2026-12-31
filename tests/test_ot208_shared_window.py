@@ -27,6 +27,30 @@ def native_frame(number=1, salt=0):
                     128, 128, {'frame': number, 'native-test-double': True})
 
 
+def test_startup_queue_progress_uses_acknowledged_send_sequence(make_window, monkeypatch):
+    ui, machine = make_window()
+    now = [10.0]
+    monkeypatch.setattr('ot208.shared_window.monotonic', lambda: now[0])
+    machine.queue_evidence = SimpleNamespace(exchanges=[])
+    ui.present()
+    assert ui.status_detail == 'Startup queue progress: 0/800'
+
+    machine.queue_evidence.exchanges.append({'send_sequence': 744})
+    now[0] += 1
+    ui.present()
+    assert ui.status_detail == 'Startup queue progress: 744/800'
+
+    machine.queue_evidence.exchanges.append({'send_sequence': 802})
+    ui.present()
+    assert ui.status_detail == 'Startup queue progress: 800/800'
+
+    replacement = HostOnlyMachine()
+    replacement.queue_evidence = SimpleNamespace(exchanges=[])
+    ui.rebind(replacement)
+    ui.present()
+    assert ui.status_detail == 'Startup queue progress: 0/800'
+
+
 @pytest.mark.parametrize('method', ['menu', 'f9'])
 def test_sim_toggle_requests_restart_and_rebinds_the_indicator_without_guest_keys(make_window, method):
     ui, machine = make_window(sim_policy='virtual-no-atr')
