@@ -50,6 +50,44 @@ def test_discovery_checks_hashes_across_folders_and_accepts_renamed_files(tmp_pa
     assert [Path(row["path"]).name for row in rejected] == ["bad.bin"]
 
 
+@pytest.mark.parametrize("allow_missing", [False, True])
+def test_present_archive_reports_missing_decoder_instead_of_missing_file(
+        tmp_path, monkeypatch, capsys, allow_missing):
+    from ot208 import variant
+
+    firmware = tmp_path / "firmware"
+    firmware.mkdir()
+    archive = firmware / "renamed-package.7z"
+    payload = b"independent archive identity sample"
+    archive.write_bytes(payload)
+    digest = sha256(payload).hexdigest()
+    monkeypatch.setattr(variant, "ARCHIVE_SIZE", len(payload))
+    monkeypatch.setattr(variant, "ARCHIVE_SHA256", digest)
+    monkeypatch.setattr(runner, "INPUTS", (
+        runner.FirmwareInput(runner.UNLOCKED, "Alcatel OT-208 ALNL1", len(payload), digest),
+    ))
+    monkeypatch.setitem(sys.modules, "py7zr", None)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
+    output = tmp_path / "results"
+    args = [str(firmware), "--output", str(output), "--verify-only", "--workers", "1"]
+    if allow_missing:
+        args.append("--allow-missing")
+
+    assert runner.main(args) == (0 if allow_missing else 3)
+    console = capsys.readouterr().out
+    assert f"{runner.UNLOCKED}  REJECTED" in console
+    assert f"{archive}: OT-208 7z support requires py7zr." in console
+    assert "MISSING" not in console
+    report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+    assert report["missing"] == [runner.UNLOCKED]
+    assert "path" not in report["firmware"][0]
+    failure, = report["rejected"]
+    assert failure["variable"] == runner.UNLOCKED
+    assert failure["path"] == str(archive)
+    assert failure["sha256"] == digest
+    assert "requires py7zr" in failure["reason"]
+
+
 def invoke(folder, output, *args):
     command = [sys.executable, str(Path(runner.__file__)), str(folder), "--output", str(output),
                "--workers", "1", *args]

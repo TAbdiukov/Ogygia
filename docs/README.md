@@ -91,6 +91,13 @@ the verified paths. Missing inputs require interactive approval, or
 `--allow-missing` for unattended runs. Tests requiring missing firmware
 or separately supplied captures and checkpoints report skips.
 
+A present ALNL1 archive or scatter directory that fails to load is shown as
+`REJECTED`, with its path and reason below the inventory entry. For example,
+reading the `.7z` archive requires `py7zr` in the interpreter running the
+script. Use the checkout's `.venv\Scripts\python.exe` as shown above and
+install `.[dev]` there using the [quick start](../README.md#quick-start).
+Rejection details are also retained in `report.json`.
+
 The default run executes all pytest tests in headless SDL mode. The `[dev]`
 dependencies include `pytest-xdist` and `psutil` for automatic worker selection.
 The runner uses up to three quarters of the logical CPUs available to the process

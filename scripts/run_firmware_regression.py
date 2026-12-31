@@ -70,7 +70,10 @@ def discover(roots):
         try:
             image_sha256 = unlocked_digest(path)
         except (OSError, ValueError, ImportError) as error:
-            rejected.append({"path": str(path), "reason": str(error)})
+            failure = {"variable": UNLOCKED, "path": str(path), "reason": str(error)}
+            if digest:
+                failure["sha256"] = digest
+            rejected.append(failure)
         else:
             verified[UNLOCKED] = {"path": str(path), "sha256": digest or image_sha256,
                                   "image_sha256": image_sha256}
@@ -341,7 +344,12 @@ def main(argv=None):
     missing = [item.variable for item in INPUTS if item.variable not in verified]
     report["missing"] = missing
     for item in report["firmware"]:
-        print(f"{item['variable']}  {item.get('sha256', 'MISSING')}  {item.get('path', item['name'])}")
+        failures = [row for row in rejected if row.get("variable") == item["variable"]]
+        status = "REJECTED" if failures else "MISSING"
+        print(f"{item['variable']}  {item.get('sha256', status)}  {item.get('path', item['name'])}")
+        if "path" not in item:
+            for failure in failures:
+                print(f"  {failure['path']}: {failure['reason']}", flush=True)
     if missing and not args.allow_missing:
         try:
             answer = input("Continue with the verified firmware only? [y/N] ") if sys.stdin.isatty() else ""
