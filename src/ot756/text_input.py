@@ -116,6 +116,7 @@ class NativeTextInput:
     WAKE_STACK_RESERVE = 0x200
     MAX_CALL_OPPORTUNITIES = 4096  # Host liveness bound, not a guest timer.
     drive_browser_dispatch = False  # Campaign drivers may supervise delivery by wall time.
+    wake_browser_from_nor = False
 
     def __init__(self, machine):
         if machine in _unfinished or machine in _borrowed:
@@ -286,14 +287,15 @@ class NativeTextInput:
                     timer_packet=packet)
 
     def _url_nor_wake(self, tcb, sp, base, size, pool, count, stride):
-        # The URL task can go to sleep after the only other completed receive.
         # A completed original NOR read gives the timer producer a short
-        # workspace while that worker continues scanning. The GUI still owns
-        # insertion and drawing, and its actual blocked receive is required.
+        # workspace. The GUI still owns insertion and drawing.
         if not self.pending or getattr(self, 'wake_pending', None) is not None:
             return None
         requested = self.pending[0]['target']
-        if (requested.get('kind'), requested.get('view'), requested['id']) != ('native_editor', 346, 109):
+        url_editor = (requested.get('kind'), requested.get('view'), requested['id']) == ('native_editor', 346, 109)
+        inline_browser = self.wake_browser_from_nor and (requested.get('kind'), requested.get('view')) == (
+            'native_browser', 1)
+        if not (url_editor or inline_browser):
             return None
         m = self.machine
         if ((base, size) != (NOR_STACK, NOR_STACK_SIZE)

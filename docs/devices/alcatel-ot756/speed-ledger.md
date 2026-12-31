@@ -1216,3 +1216,27 @@ delivery for this seed. No native run cap has fired for this case.
 .\scripts\ot756_campaign\run_u4_l3.bat all --state 'C:\tmp\Java300\slot2_193260.ppst' --keep-awake
 .\scripts\ot756_campaign\run_u4_l3.bat resume --directory 'out\u4\<run-id>' --keep-awake
 ```
+
+#### Small-stage typing stop and prepared retry
+
+**Confirmed.** Run `out/u4/20261231-194210-286228` prepared WSP state 2
+and painted F2 at epoch 439,198. Small last advanced to 14 of 22
+characters. The stop checkpoint retains `file:/UD/HTML/` in RAM and
+an empty priority queue at `0x03397400` whose last payload is the slash.
+No POST was sent. At epoch 871,792 the native countdown at `0x5020` was
+zero and Thumb PC `0x03B39D6E` read the unsupported halfword
+`0x06000814`. No campaign cap fired.
+[Original reset-path evidence](queued-error-disable.md#validation-and-remaining-clock-boundary)
+
+**Inferred.** The final halfword access belongs to native error recovery.
+The run established the session and never reached the POST, so it gives no
+evidence about stock-heap allocation for the JAR. The U4 typing adapter can
+now call the existing native GUI timer from the verified NOR read return
+while the inline field still belongs to the same focused browser control and
+the GUI is in a proved receive wait. **Unknown.** What prevented typing
+progress after the slash and whether this wake path restores progress in
+the guest. The prepared pair was validated and copied on the host.
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-194210-286228'
+```

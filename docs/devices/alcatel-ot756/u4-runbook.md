@@ -117,6 +117,18 @@ submits `file:/UD/JAVA/BjT_193260.JAR`. Keep the console open. Paste
 the root `summary.txt` after the run. If interrupted, use the command
 in that run's `RESUME.txt`.
 
+The first run prepared WAP successfully, then stopped during small form
+input. To retry with the updated GUI wake support, reuse its verified
+preparation pair:
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --keep-awake --prepared-from 'out\u4\20261231-194210-286228'
+```
+
+This starts a new campaign at the prepared F2 form. If typing stops with
+an execution error, the segment `receipt.json` keeps the typing counts and
+recent native input events.
+
 **Unknown.** The stock heap available when this seed stages the form and
 whether the upload completes. The 193,260-byte free block measured during
 the older MetalGear failure was for a different allocation state.

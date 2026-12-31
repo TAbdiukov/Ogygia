@@ -594,6 +594,9 @@ class FormRun(WapNavigation):
             return dict(status="CHANGED" if changed else "UNCHANGED",
                         input=text, before_hex=before, after_hex=after, after_text=after_text,
                         rejected=admission["rejected"], counts=dict(typing.counts))
+        except (Trap, BudgetLimit, KeyboardInterrupt):
+            self.row["typing_interruption"] = typing.snapshot()
+            raise
         finally:
             typing.close(disposing=typing.busy)
 

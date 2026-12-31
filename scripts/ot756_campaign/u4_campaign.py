@@ -508,6 +508,7 @@ def forms_class():
 
     class U4TextInput(NativeTextInput):
         drive_browser_dispatch = True
+        wake_browser_from_nor = True
 
     class U4Form(FormRun):
         wall_only = True
@@ -719,7 +720,8 @@ class Policy:
         status['guest_sha256'] = segment.plan['part_digest']
         status['screen'] = receipt.get('native_frame', {}).get('png', 'not captured')
         status['loader_returns'] = receipt.get('submission', {}).get('loader_returns', [])
-        status['typing_counts'] = receipt.get('submission', {}).get('input', {}).get('counts', {})
+        status['typing_counts'] = (receipt.get('submission', {}).get('input', {}).get('counts')
+                                   or receipt.get('typing_interruption', {}).get('counts', {}))
         status['multipart_allocation_failure'] = receipt.get('submission', {}).get('multipart_allocation_failure')
         if status['multipart_allocation_failure']:
             status['reached'] = 'multipart allocation'

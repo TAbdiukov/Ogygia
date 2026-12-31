@@ -313,6 +313,8 @@ def run(machine, work, args, budget, receipt, adapter, managed=None):
         receipt['established_epoch'] = established_epoch
         receipt['wsp_state'] = machine.u32(0x0331AB80)
         receipt['native_frame'] = session.saved_frame('wdp-stop')
+        if 'typing_interruption' in row:
+            receipt['typing_interruption'] = row['typing_interruption']
         if args.expect_document is not None:
             receipt['document'] = {key: row[key] for key in ('parser', 'matched_browser_paint', 'local_errors')
                                    if key in row}

@@ -89,8 +89,12 @@ def url_nor_return(sleeping_gui):
     return h
 
 
-def test_url_nor_return_can_wake_idle_editor_with_original_timer(url_nor_return):
+@pytest.mark.parametrize('inline_browser', (False, True))
+def test_nor_return_can_wake_idle_editor_with_original_timer(url_nor_return, inline_browser):
     h = url_nor_return
+    if inline_browser:
+        h.target.update(kind='native_browser', view=1, read_only=False, lock_depth=0, owned_extents=[])
+        h.a.wake_browser_from_nor = True
     assert h.a.queue_text('d')['accepted'] == [ord('d')]
     origin = h.m.cpu.save()
     frame = h.m.read(h.worker_sp - 8, 16)
@@ -107,12 +111,14 @@ def test_url_nor_return_can_wake_idle_editor_with_original_timer(url_nor_return)
     assert h.a.counts['completed'] == 0
 
 
-@pytest.mark.parametrize('change', ('other-view', 'wrapper', 'caller-code', 'caller-frame',
+@pytest.mark.parametrize('change', ('other-view', 'browser-without-opt-in', 'wrapper', 'caller-code', 'caller-frame',
                                     'unreturned-call', 'busy-flash', 'gui-running', 'shallow-stack'))
 def test_url_nor_return_requires_native_read_and_sleeping_url_owner(url_nor_return, change):
     h = url_nor_return
     if change == 'other-view':
         h.target['view'] = 93
+    elif change == 'browser-without-opt-in':
+        h.target.update(kind='native_browser', view=1)
     elif change == 'wrapper':
         h.put(module.URL_NOR_RETURN, b'\xff')
     elif change == 'caller-code':
