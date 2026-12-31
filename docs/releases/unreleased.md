@@ -18,8 +18,9 @@ Changes since [v0.4.0](v0.4.0.md).
   offline. The picker refreshes it after 30 days or on request and retains
   the previous entries if the refresh fails. Descriptions appear on their
   own line, and the **Refresh** button includes a circular-arrow icon.
-  The 15pmm01.com directory shows its last successful update in UTC and
-  uses the provider's Description column for bundled and refreshed entries.
+  The last successful update appears in UTC between the **15pmm01.com**
+  heading and **Refresh**. Bundled and refreshed entries use the provider's
+  Description column.
   The invite-only `wap.open.id.au` preset identifies Tim Abdiukov's gateway.
   [WAP settings](../shared/shared-host-window.md#menu-bar)
 - **WAP gateway test.** The probe now answers the WAP transaction-ID check

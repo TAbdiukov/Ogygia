@@ -340,8 +340,9 @@ See the [palette evidence and RGB values](screen-palettes.md).
   The directory starts with bundled entries. Opening the picker after 30 days
   refreshes the shared local cache over HTTPS, and **Refresh** requests an
   update at any time. The picker displays the provider's Description column
-  and shows the active list's timestamp in UTC. A failed refresh shows a
-  notice and keeps the previous list and timestamp.
+  and shows the last successful update in UTC beside the **15pmm01.com**
+  heading, just before **Refresh**. A failed refresh shows a notice and keeps
+  the previous list and timestamp.
   Selecting a remote preset enables **Allow remote gateways** in the editor.
   The Open ID probe checks the source IP against the invitation list before
   sending WAP Connect. With Internet off, gateways can be saved offline.

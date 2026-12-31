@@ -12,10 +12,13 @@ from .wap_gateway import (DEFAULT_GATEWAY, OPEN_ID_GATEWAY, OPEN_ID_GATEWAY_DESC
 
 
 _REFRESH = 'refresh'
+_REFRESH_WIDTH = 76
 _HEADER_HEIGHT = 26
+_HEADER_INSET = 8
+_HEADER_GAP = 5
 _SINGLE_LINE = 28
 _LINE_PITCH = 16
-_FOOTER_HEIGHT = 50
+_FOOTER_HEIGHT = 36
 
 
 @dataclass(frozen=True)
@@ -60,11 +63,23 @@ class GatewayCombo:
         )
         self.choices = {key: choice for _, section in sections for key, choice in section.items()}
         width = min(455, bounds.width - 12)
+        header_width = width - 15
+        refresh_left = header_width - _REFRESH_WIDTH - 3
+        stamp = self.directory.last_updated
+        self.updated_label = f'Last updated {stamp}'
+        self.updated_on_second_line = False
+        if self.font is not None:
+            inline_width = refresh_left - _HEADER_INSET - 2 * _HEADER_GAP - self.font.size(DIRECTORY_HOST)[0]
+            self.updated_on_second_line = self.font.size(stamp)[0] > inline_width
+            if not self.updated_on_second_line and self.font.size(self.updated_label)[0] > inline_width:
+                self.updated_label = stamp
         self.notes = {key: tuple(line for note in choice.notes for line in
                                  (wrap_lines(self.font, note, width - 31) if self.font else (note,)))
                       for key, choice in self.choices.items()}
         row_heights = {key: _SINGLE_LINE + _LINE_PITCH * len(lines) for key, lines in self.notes.items()}
         content_height = len(sections) * _HEADER_HEIGHT + sum(row_heights.values())
+        if self.updated_on_second_line:
+            content_height += _LINE_PITCH
         height = min(content_height + _FOOTER_HEIGHT + 10, bounds.height - 12)
         top = field.bottom + 2 if field.bottom + height + 2 <= bounds.bottom else field.top - height - 2
         self.popup = self.pg.Rect(field.right - width, top, width, height).clamp(bounds.inflate(-12, -12))
@@ -75,11 +90,14 @@ class GatewayCombo:
         self.headers, self.rows = {}, {}
         y = self.viewport.top - self.offset
         for title, section in sections:
-            header = self.pg.Rect(self.viewport.left, y, self.viewport.width - 5, _HEADER_HEIGHT)
-            self.headers[title] = header
+            header = self.pg.Rect(self.viewport.left, y, header_width, _HEADER_HEIGHT)
             if title == DIRECTORY_HOST:
-                self.rows[_REFRESH] = self.pg.Rect(header.right - 87, y + 2, 84, _HEADER_HEIGHT - 4)
-            y += _HEADER_HEIGHT
+                self.rows[_REFRESH] = self.pg.Rect(header.left + refresh_left, y + 2,
+                                                   _REFRESH_WIDTH, _HEADER_HEIGHT - 4)
+                if self.updated_on_second_line:
+                    header.height += _LINE_PITCH
+            self.headers[title] = header
+            y = header.bottom
             for key in section:
                 self.rows[key] = self.pg.Rect(header.left, y, header.width, row_heights[key])
                 y += row_heights[key]
@@ -189,10 +207,20 @@ class GatewayCombo:
         draw_popup(pg, screen, self.popup)
         clip = screen.get_clip()
         screen.set_clip(clip.clip(self.viewport))
-        for title, header in self.headers.items():
-            text = font.render(title, True, ACCENT)
-            screen.blit(text, text.get_rect(midleft=(header.left + 8, header.centery)))
         refresh = self.rows[_REFRESH]
+        for title, header in self.headers.items():
+            y = header.top + _HEADER_HEIGHT // 2
+            text = font.render(title, True, ACCENT)
+            label = text.get_rect(midleft=(header.left + _HEADER_INSET, y))
+            screen.blit(text, label)
+            if title == DIRECTORY_HOST:
+                if self.updated_on_second_line:
+                    text = fit_text(font, self.updated_label, header.width - 2 * _HEADER_INSET, MUTED)
+                    screen.blit(text, text.get_rect(midleft=(label.left, header.bottom - _LINE_PITCH // 2)))
+                else:
+                    right = refresh.left - _HEADER_GAP
+                    text = fit_text(font, self.updated_label, right - label.right - _HEADER_GAP, MUTED)
+                    screen.blit(text, text.get_rect(midright=(right, y)))
         refreshing = self.directory.refreshing
         pg.draw.rect(screen, BORDER, refresh, 1, border_radius=4)
         draw_row(pg, screen, font, refresh, 'Refresh', focused=self.selected == _REFRESH, enabled=not refreshing)
@@ -227,10 +255,8 @@ class GatewayCombo:
             top = self.viewport.top + (self.viewport.height - height) * self.offset // self.max_offset
             pg.draw.rect(screen, BORDER, (self.viewport.right - 3, top, 3, height), border_radius=2)
         x, y = self.viewport.left + 8, self.viewport.bottom + 4
-        updated = f'Last updated {self.directory.last_updated}'
-        screen.blit(fit_text(font, updated, self.viewport.width - 16, MUTED), (x, y))
         notice = self.directory.notice
         if not notice:
             return
         for i, line in enumerate(wrap_lines(font, notice, self.viewport.width - 16)[:2]):
-            screen.blit(font.render(line, True, MUTED), (x, y + (i + 1) * 15))
+            screen.blit(font.render(line, True, MUTED), (x, y + i * _LINE_PITCH))
