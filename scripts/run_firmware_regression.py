@@ -251,6 +251,18 @@ def package_version(name):
         return None
 
 
+def automatic_workers():
+    # Leave CPU capacity for the controller and host. Each worker collects the
+    # entire suite and can hold several emulator instances during state tests.
+    cpu_budget = max(1, (os.process_cpu_count() or 1) * 3 // 4)
+    try:
+        from psutil import virtual_memory
+        memory_budget = max(1, virtual_memory().available // (2 * 1024**3))
+    except (ImportError, OSError):
+        return cpu_budget
+    return min(cpu_budget, memory_budget)
+
+
 def write_report(path, report):
     (path / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     lines = ["# Firmware regression", "", f"Status **{report['status']}**", "",
@@ -291,15 +303,18 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, help="New directory for results")
     parser.add_argument("--allow-missing", action="store_true", help="Continue with verified inputs without a prompt")
     parser.add_argument("--verify-only", action="store_true", help="Verify firmware and save the inventory without running tests")
-    parser.add_argument("--workers", type=int, help="Pytest worker count (default up to 6 with pytest-xdist)")
+    parser.add_argument("--workers", type=int,
+                        help="Set the pytest worker count. Defaults to automatic selection.")
     args = parser.parse_args(argv)
     if sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 15):
         parser.error("Use the repository's CPython 3.15 development environment")
     packages = {name: package_version(name) for name in
-                ("pytest", "pytest-xdist", "unicorn", "pygame-ce", "pillow", "py7zr")}
-    workers = args.workers if args.workers is not None else (
-        min(6, os.cpu_count() or 1) if packages["pytest-xdist"] else 1)
-    if workers < 1 or workers > 1 and not packages["pytest-xdist"]:
+                ("pytest", "pytest-xdist", "psutil", "unicorn", "pygame-ce", "pillow", "py7zr")}
+    xdist = packages["pytest-xdist"]
+    workers = args.workers
+    if workers is None:
+        workers = automatic_workers() if xdist else 1
+    if workers < 1 or workers > 1 and not xdist:
         parser.error("Use one worker or install pytest-xdist for parallel execution")
     if args.output:
         output = args.output.resolve()
@@ -366,6 +381,8 @@ def main(argv=None):
         command.extend(extra or ["tests"])
         report.update(status="running", command=command, workers=workers)
         write_report(output, report)
+        if args.workers is None and not xdist:
+            print("Install the project's [dev] dependencies to enable parallel firmware tests.", flush=True)
         print(f"Running pytest with {workers} worker(s). Follow {output / 'console.log'}", flush=True)
         pytest_code = run_pytest(command, env, output / "console.log")
     results = summarize_events(output / "events.jsonl")

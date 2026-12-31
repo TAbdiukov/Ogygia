@@ -91,10 +91,14 @@ the verified paths. Missing inputs require interactive approval, or
 `--allow-missing` for unattended runs. Tests requiring missing firmware
 or separately supplied captures and checkpoints report skips.
 
-The default run executes all pytest tests in headless SDL mode. It uses
-up to six workers when `pytest-xdist` is installed, with `--workers 1` for
-a serial run. To rerun a failed case, pass its exact pytest test ID after
-`--`.
+The default run executes all pytest tests in headless SDL mode. The `[dev]`
+dependencies include `pytest-xdist` and `psutil` for automatic worker selection.
+The runner uses up to three quarters of the logical CPUs available to the process
+and budgets 2 GiB of available RAM per worker, with a minimum of one worker.
+An environment without `pytest-xdist` runs serially. Refresh the development
+dependencies using the install command in the [quick start](../README.md#quick-start).
+Use `--workers N` to override the default or `--workers 1` for a serial run.
+To rerun a failed case, pass its exact pytest test ID after `--`.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/run_firmware_regression.py C:\firmware --workers 1 -- 'tests/test_ot208_shared_cli.py::test_ctrl_c_during_headless_execution_returns_interrupt_status'

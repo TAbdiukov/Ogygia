@@ -4,8 +4,28 @@ import json
 from pathlib import Path
 import subprocess
 import sys
+from types import SimpleNamespace
+
+import pytest
 
 from scripts import run_firmware_regression as runner
+
+
+@pytest.mark.parametrize("cpus, available_gib, expected", [
+    (8, 32, 6),
+    (16, 32, 12),
+    (32, 7, 3),
+    (8, 1, 1),
+    (None, 32, 1),
+    (8, None, 6),
+])
+def test_automatic_workers_respects_cpu_and_available_memory(monkeypatch, cpus, available_gib, expected):
+    monkeypatch.setattr(runner.os, "process_cpu_count", lambda: cpus)
+    psutil = None if available_gib is None else SimpleNamespace(
+        virtual_memory=lambda: SimpleNamespace(available=available_gib * 1024**3))
+    monkeypatch.setitem(sys.modules, "psutil", psutil)
+
+    assert runner.automatic_workers() == expected
 
 
 def test_discovery_checks_hashes_across_folders_and_accepts_renamed_files(tmp_path, monkeypatch):
@@ -68,6 +88,8 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     failed, report = invoke(empty, tmp_path / "failure", "--allow-missing", "--",
                             complete, f"{tests}::test_failure")
     assert failed.returncode == 1, failed.stderr
+    assert report["workers"] == 1
+    assert "-n" not in report["command"]
     assert report["results"]["counts"] == {"passed": 1, "failed": 1}
     assert report["elapsed_seconds"] > 0
     elapsed = str(timedelta(seconds=round(report["elapsed_seconds"])))
