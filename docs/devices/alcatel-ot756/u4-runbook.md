@@ -93,6 +93,38 @@ a 1 MiB RAM region to Openwave's native allocator before submit. The option
 is off by default. Full-stage checkpoints after handoff carry the virtual
 region and its profile, so the printed resume command can restore them.
 
+## 193,260-byte stock-heap run
+
+**Confirmed.** `slot2_193260.ppst` starts in the 12-entry menu with
+`/UD/JAVA/BjT_193260.JAR` installed. Its 193,260 bytes match the host
+`BjT_193260.jar`. The saved NOR supplies the installed file without an
+NVRAM dump. The save lacks the three XHTML fixtures, so preparation imports
+the same `F0.XHTML`, `F2.XHTML`, and `FHUB.XHTML` as the slot 3 run.
+[Input manifest](../../../fixtures/ot756-states/u4/u4-slot2-193260-inputs.manifest.json)
+
+From the repository in PowerShell, set `OT756_FIRMWARE` as above and run:
+
+```powershell
+$s = 'C:\tmp\Java300\slot2_193260.ppst'
+.\scripts\ot756_campaign\run_u4_l3.bat audit --state $s
+.\scripts\ot756_campaign\run_u4_l3.bat preflight --state $s
+.\scripts\ot756_campaign\run_u4_l3.bat all --state $s --keep-awake
+```
+
+`audit` uses the host JAR next to the save. Supply `--archive` if it is
+elsewhere. `all` prepares a new session, verifies the small POST, then
+submits `file:/UD/JAVA/BjT_193260.JAR`. Keep the console open. Paste
+the root `summary.txt` after the run. If interrupted, use the command
+in that run's `RESUME.txt`.
+
+**Unknown.** The stock heap available when this seed stages the form and
+whether the upload completes. The 193,260-byte free block measured during
+the older MetalGear failure was for a different allocation state.
+**Inferred.** The existing multipart model predicts a 68-byte envelope and
+a 193,328-byte entity for this filename.
+[Stock heap findings](openwave-stock-heap.md) ·
+[Run ledger](speed-ledger.md#u4-193260-byte-stock-heap-seed)
+
 ## Audit and capacity
 
 **Confirmed.** The host JAR passed its ZIP CRC checks. Both saves contain

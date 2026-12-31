@@ -29,6 +29,7 @@ OUTPUT = ROOT / 'out/u4'
 STATE_MANIFESTS = {
     'slot2.ppst': INPUTS / 'u4-inputs.manifest.json',
     'slot3.ppst': INPUTS / 'u4-slot3-inputs.manifest.json',
+    'slot2_193260.ppst': INPUTS / 'u4-slot2-193260-inputs.manifest.json',
 }
 DEFAULT_STATE = 'slot3.ppst'
 BATCH = ROOT / 'scripts/ot756_campaign/run_u4_l3.bat'
@@ -1014,6 +1015,8 @@ def dry_run(args, root, paths, settings, guest):
         needed.remove('prepare')
     for stage in needed:
         if stage in STAGES:
+            if stage == 'full':
+                print('Full form attachment:', 'file:' + guest['path'])
             policy = Policy(root, stage, settings)
             directory = root / stage / 'segments/<next>'
             checkpoint = (root / 'prepare/fixtures/fixtures-ready.ppst' if stage == 'prepare'
@@ -1051,7 +1054,9 @@ def main(argv=None):
                 prior = u3.read_json(source_plan)
         manifest = read_manifest(args, prior)
         state_name = manifest['files']['state']['name']
-        paths = dict(state=args.state or input_path(state_name),
+        prepared_state = prior.get('paths', {}).get('state') if args.prepared_from and prior else None
+        seed = Path(prepared_state) if prepared_state else input_path(state_name)
+        paths = dict(state=args.state or seed,
                      firmware=args.firmware or Path(os.environ.get('OT756_FIRMWARE', 'C:/firmware/ot756.bin')))
         if args.profile:
             paths['profile'] = args.profile
@@ -1060,7 +1065,9 @@ def main(argv=None):
                 raise ValueError(f'{state_name} contains the needed NOR. Omit --nvram.')
             paths['nvram'] = args.nvram
         if args.action == 'audit':
-            paths['archive'] = args.archive or LOCAL / 'MetalGear.jar'
+            name = manifest['files']['archive']['name']
+            companion = paths['state'].with_name(name)
+            paths['archive'] = args.archive or (companion if companion.is_file() else LOCAL / name)
         if existing:
             paths = {k: Path(v) for k, v in prior['paths'].items()}
         overrides = {key: getattr(args, key) for key in SETTINGS if getattr(args, key) is not None}

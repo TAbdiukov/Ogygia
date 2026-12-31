@@ -512,3 +512,32 @@ def test_slot3_refuses_external_nvram(tmp_path, capsys):
     nvram = tmp_path / 'custom.ppnv'
     assert u4.main(['preflight', '--nvram', str(nvram), '--dry-run']) == 1
     assert 'slot3.ppst contains the needed NOR' in capsys.readouterr().err
+
+
+def test_193260_seed_selects_its_companion_archive_and_full_attachment(tmp_path, capsys):
+    state = tmp_path / 'slot2_193260.ppst'
+    archive = state.with_name('BjT_193260.jar')
+    archive.touch()
+    assert u4.main(['audit', '--state', str(state), '--dry-run']) == 0
+    inputs = next(line for line in capsys.readouterr().out.splitlines() if line.startswith('Inputs:'))
+    assert str(archive) in inputs and '.ppnv' not in inputs
+
+    assert u4.main(['all', '--state', str(state), '--dry-run']) == 0
+    output = capsys.readouterr().out
+    manifest = u4.u3.read_json(u4.STATE_MANIFESTS[state.name])
+    assert 'Full form attachment: file:/UD/JAVA/BjT_193260.JAR' in output
+    assert f"--part-sha256 {manifest['guest']['sha256']}" in output
+    assert '"extra_openwave_heap": false' in output
+    assert str(archive) not in output
+
+
+def test_193260_prepared_retry_uses_the_recorded_external_state(tmp_path, capsys):
+    state = tmp_path / 'somewhere' / 'slot2_193260.ppst'
+    u4.u3.write_json(tmp_path / 'plan.json', {
+        'manifest_inputs': {'state': {'name': state.name}},
+        'paths': {'state': str(state)},
+    })
+    assert u4.main(['full', '--prepared-from', str(tmp_path), '--dry-run']) == 0
+    output = capsys.readouterr().out
+    assert f'Inputs: {state}' in output
+    assert 'file:/UD/JAVA/BjT_193260.JAR' in output

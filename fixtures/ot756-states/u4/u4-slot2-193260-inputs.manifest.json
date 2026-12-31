@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "guest": {
+    "path": "/UD/JAVA/BjT_193260.JAR",
+    "size": 193260,
+    "sha256": "a0ca348381dd95227cab3dae2acfb7d8bf01983cd4cc23d15c2d5500898f18b4"
+  },
+  "saved_profile_overrides": {"fast_nor": false},
+  "files": {
+    "state": {
+      "name": "slot2_193260.ppst",
+      "size": 8554414,
+      "sha256": "13a9fab50e7d8703cd9a65a470e28f065fbe52592f75fd79405176cca33597a4",
+      "role": "Native 12-entry menu save with CPU, RAM and committed NOR",
+      "needed": true,
+      "evidence": "Confirmed: the saved NOR and matching stock firmware reconstruct the installed JAR without an external NVRAM file."
+    },
+    "archive": {
+      "name": "BjT_193260.jar",
+      "size": 193260,
+      "sha256": "a0ca348381dd95227cab3dae2acfb7d8bf01983cd4cc23d15c2d5500898f18b4",
+      "role": "Host archive for audit-only byte comparison",
+      "needed": false,
+      "evidence": "Confirmed: the installed guest archive has the same SHA-256 as the supplied host archive."
+    },
+    "firmware": {
+      "name": "ot756.bin",
+      "size": 16777216,
+      "sha256": "fd8c990a491fc1b084562bb95c89dd8454ce49de795f5e6c398f3d847e7da880",
+      "role": "External stock TH42V-3EALRU1 firmware",
+      "needed": true,
+      "evidence": "Confirmed: matches the saved state identity and supplies the base image for NOR reconstruction."
+    }
+  }
+}

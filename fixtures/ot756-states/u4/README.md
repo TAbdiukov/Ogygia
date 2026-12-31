@@ -1,5 +1,15 @@
 # U4 input manifest
 
+## Slot 2, 193,260-byte archive
+
+**Confirmed.** The 8,554,414-byte `slot2_193260.ppst` has active view 264
+and a 12-entry menu. Its committed NOR contains `/UD/JAVA/BjT_193260.JAR`
+with the same 193,260 bytes as the supplied host JAR. The three XHTML
+fixtures are absent. The checkpoint uses stock NOR timing and requires no
+external NVRAM file. The save and JAR are local inputs.
+[Hashes and roles](u4-slot2-193260-inputs.manifest.json) ·
+[Runbook](../../../docs/devices/alcatel-ot756/u4-runbook.md#193260-byte-stock-heap-run)
+
 ## Slot 3, current seed
 
 **Confirmed.** The 8,596,670-byte post-reboot save has active view 264.

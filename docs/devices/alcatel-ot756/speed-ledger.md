@@ -1201,3 +1201,18 @@ The follow-up heap audit identified the adjacent live source block, measured
 free space by region, and derived the optimistic 291,792-byte attachment
 bound for this multipart layout. A slot 3 stock size sweep remains open.
 [Stock heap research record](openwave-stock-heap.md)
+
+### U4 193260-byte stock-heap seed
+
+**Confirmed (host-only).** `slot2_193260.ppst` restored the 12-entry menu
+at epoch 385,522 with stock NOR and `runtime-default`. A restore and
+re-save preserved RAM and NOR hashes without advancing the epoch or using
+an external NVRAM dump. The installed 193,260-byte JAR matched the host
+archive. **Unknown.** Native preparation time, multipart allocation, and
+delivery for this seed. No native run cap has fired for this case.
+[Runbook](u4-runbook.md#193260-byte-stock-heap-run)
+
+```powershell
+.\scripts\ot756_campaign\run_u4_l3.bat all --state 'C:\tmp\Java300\slot2_193260.ppst' --keep-awake
+.\scripts\ot756_campaign\run_u4_l3.bat resume --directory 'out\u4\<run-id>' --keep-awake
+```
