@@ -81,6 +81,25 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Research
 
+### LG W5200
+
+- **Native input bounds, static only.** **Confirmed:** the native queue rejects
+  at capacity and the GUI rejects a fifth held-key admission before appending.
+  These were two user-proposed overflow hypotheses, not previously established
+  bugs. **Inferred:** STOP applies to those two paths from valid initialized
+  state; it does not establish that other W5200 bugs are absent. **Unknown:**
+  broader CPU control reachability. No dynamic runs were performed.
+  [Phase 1 scope and evidence](../devices/lg-w5200/native-input-capacity-phase1.md#scope-and-evidence)
+- **Shared message storage clarified.** **Confirmed:** native queue transfers
+  copy 12 bytes, and shared-pool exhaustion returns -15 before record writes,
+  with reservation rollback. **Inferred layout:** 128 linked 28-byte records at
+  `0x080CC080` form a tighter aggregate limit than the GUI queue's `0x7FFF`
+  capacity. **Unknown:** the complete subsystem inventory, caller error handling,
+  and any starvation or recovery defect. Resource exhaustion is a separate
+  reliability question; no memory-corruption or redirected-execution path was
+  established by this finding.
+  [Shared-pool reliability scope](../devices/lg-w5200/native-input-capacity-phase1.md#shared-pool-exhaustion-separate-reliability-question)
+
 ### Alcatel OT-756
 
 - **Repeatable Openwave upload test.** The U4 campaign now starts from a

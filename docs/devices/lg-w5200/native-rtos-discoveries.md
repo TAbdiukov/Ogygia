@@ -63,6 +63,13 @@ The [Phase 1 static input-capacity investigation](native-input-capacity-phase1.m
 records the exact guards, allocation arithmetic, callers, and separate
 Confirmed/Inferred/Unknown conclusions. Its validation executed no guest code.
 
+**Inferred:** The shared 128-record limit makes competition between queues a
+separate resource-exhaustion question. **Unknown:** the complete subsystem
+inventory, caller handling of -15, and any resulting starvation or recovery
+failure have not been established. The Phase 1 STOP applies to two proposed
+write-bounds hypotheses, not to the existence of other firmware bugs or CPU
+control reachability. See the [reliability scope](native-input-capacity-phase1.md#shared-pool-exhaustion-separate-reliability-question).
+
 ## FIQ masks are not scheduler locks
 
 The old HLE policy described FFFE6034/FFFE6024 as scheduler nesting operations. Actual copied ARM code disproves that interpretation:

@@ -17,12 +17,21 @@ source at `0x014A41A8`, destination `0x00FE4E00`, and length `0x76D4`.
 The queue routines are Thumb code; their ARM helpers are reached through the
 original interworking veneers. See the [BIF address evidence](bootstrap-blocker-analysis.md).
 
+**Confirmed, investigation provenance:** The queue and held-key candidates were
+the requester's hypotheses, selected from the capacity-bearing input structures
+described in the device documentation. No prior finding that either structure
+overflowed was supplied or identified in the documentation reviewed for Phase 1.
+This phase evaluated those two hypotheses; it did not reproduce an established
+bug in either structure.
+
 **Inferred verdict: STOP.** Neither candidate supplies a static basis for an
 out-of-bounds-write stress run. From valid native initialization, overcapacity
 input encounters rejection before the relevant storage writes. This conclusion
-concerns the two paths below, not every allocation or GUI operation. The
+concerns the two paths below, not every allocation or GUI operation. It does not
+establish that a separately reported W5200 bug is absent. Any such report needs
+its own concrete address, function, or prior evidence to define its scope. The
 [separate software-timer allocation limit](scheduling-stalls.md#software-timer-pool-limit)
-remains independent evidence.
+remains independent evidence and was not a target of this phase.
 
 **Unknown:** Native responsiveness, error recovery, and whole-system behavior
 under sustained non-physical-rate input were not measured in this phase. No
@@ -195,6 +204,37 @@ state, sustained transitions do not produce a fifth-slot write. The append
 helper relies on its caller's precondition, and that precondition is enforced
 before either inspected press worker is dispatched.
 
+## Shared-pool exhaustion: separate reliability question
+
+**Confirmed:** The inspected native queue implementation obtains message
+records from one scheduler-wide free list, shared across destination queues.
+Allocation failure returns -15 before the record writes, with reservation
+counters rolled back. It does not block waiting for a free record or write
+beyond the pool in that failure path.
+
+**Inferred:** The statically derived 128-record pool is a tighter aggregate
+storage constraint than an individual GUI queue's `0x7FFF` logical capacity.
+Queues using that pool can compete for the same finite resource. That creates
+a resource-exhaustion question across tasks, but is not evidence that starvation
+or another reliability defect actually occurred.
+
+**Unknown:** Phase 1 did not inventory every subsystem using these queue
+services, establish whether any subsystem uses an alternate message path, or
+audit every caller's response to -15. Whether callers check the error, retain
+or release their message allocations, retry, drop work, or recover remains
+unresolved. An unchecked allocation-failure return is a hypothesis, not a
+confirmed caller bug.
+
+**Inferred:** A separate static reliability review could inventory participating
+subsystems and their send-error handling. That would address resource ownership,
+delivery failure, and possible starvation across tasks. This Phase 1 result does
+not report an exhaustion run or a completed caller audit.
+
+**Unknown:** No memory-corruption or redirected-execution path was established
+by the shared-pool finding. Possible resource starvation would not by itself
+answer whether input can reach CPU control. This phase neither establishes such
+reachability nor rules it out elsewhere in the firmware.
+
 ## Validation and disposition
 
 **Confirmed, passed static checks:** The supplied image hash and BIF header;
@@ -210,5 +250,8 @@ bootstrap, automated input, and all dynamic/headless firmware tests were not
 run. They are not passes. SDL and desktop automation were not used.
 
 **Inferred verdict: STOP** for a dynamic overflow investigation of these two
-candidates. **Unknown:** runtime flood behavior beyond the static rejection
-and allocation contracts documented here.
+candidates. The disposition closes these hypotheses only; shared-pool caller
+recovery is a separate unresolved reliability question. **Unknown:** runtime
+flood behavior beyond the static rejection and allocation contracts documented
+here. The scope clarification and research-changelog update add no new firmware
+execution or validation claims.
