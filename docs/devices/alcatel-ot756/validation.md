@@ -12,6 +12,43 @@ The run used the external 16 MiB TH4 KT18EK00 full image, product
 The OT-756 native clock-history helper was built from the tested source.
 FFmpeg and ffprobe were available for the offline media checks.
 
+## Saved-menu performance follow-up, 1 January 2027
+
+The [saved main-menu comparison](performance.md#saved-main-menu-navigation-1-january-2027)
+uses the same supported external image and the recorded `slot3` profile.
+Its final focused selection passes **238 checks, zero skips or failures**.
+It covers the new active queued25 scanner, exact scalar types and chronology,
+flat and nested geometry, instruction-history and IRQ prechecks, deadline18,
+queued25 native execution/save boundaries, sibling IRQ records, debug output
+and the retained clock-history companion. The scanner's malformed inputs keep
+the original Python diagnostics; large Python integers retain fallback.
+The additional free-counter, Source0 and Source1 polling selection passes
+**168 checks**. With the successful saved-menu replay below, **407 distinct
+selected checks have passing results**, with zero skipped inputs. This is a
+focused validation result, rather than a complete full-device suite run.
+
+Six alternating baseline/fixed headless navigation runs retain identical full
+CPU/adapter/model manifests and all 62 saved blobs, excluding archive creation
+time. Median wall time falls from 5.423 to 4.335 seconds at unchanged guest work
+and virtual time. The linked evidence describes the fixed 400-epoch endpoint
+and its limits.
+
+The separate external slot3 test passes its four-direction headless replay:
+Right, Down, Left and Up each reach the original press/release router, retain
+the main menu and produce changed LCD output. Its first launch rejected a
+profile that omitted the captured Fast NOR off setting; the explicit
+`"fast_nor": false` profile passes. This configuration rejection occurs before
+guest execution and remains in the initial report.
+
+The release package was rebuilt and installed with both staged and installed
+runtime self-tests passing. Its queued25 companion is present, and the
+source slot3 archive retains its original SHA-256 after installation.
+
+An earlier broader parallel selection was interrupted and supplies no complete
+suite result. Its partial log is retained separately. The full-device suite
+was not run for this batch. Reports and complete comparison archives remain
+ignored under `artifacts/devices/alcatel-ot756/menu-navigation-20270101/`.
+
 ## Verified coverage
 
 | Area | Representative check |

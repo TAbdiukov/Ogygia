@@ -34,6 +34,10 @@ RECORD_KEYS={'sequence','generation','tcb','sp','first_ticks','first_epoch',
  'retired_ticks','retired_epoch','low','high','gate'}
 _PROGRAM_INTEGERS=tuple(sorted(PROGRAM_KEYS-{'origin'}))
 _RECORD_INTEGERS=tuple(sorted(RECORD_KEYS))
+_PROGRAM_SCHEMAS=(PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS,PROGRAM_KEYS|{'irq_depth'})
+_RECORD_SCHEMAS=(RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,
+                 RECORD_KEYS|FRAME_KEYS|{'program'},RECORD_KEYS|{'irq_depth'},
+                 RECORD_KEYS|{'irq_depth','program'})
 
 class DeadlineTimerCounter18:
     def __init__(self,machine):
@@ -249,7 +253,7 @@ class DeadlineTimerCounter18:
         b.configuration[CONFIG]=value
 
     def _program(self,program,clock,max_generation=None):
-        if (type(program) is not dict or set(program) not in (PROGRAM_KEYS,PROGRAM_KEYS|FRAME_KEYS,PROGRAM_KEYS|{'irq_depth'})
+        if (type(program) is not dict or program.keys() not in _PROGRAM_SCHEMAS
                 or program.get('origin') not in ('source1','source0')
                 or not nonnegative_integer_fields(program,_PROGRAM_INTEGERS)):
             self._fail('typed active18 program')
@@ -292,8 +296,7 @@ class DeadlineTimerCounter18:
             self._fail('owned18 grid chronology')
         previous=None
         for sequence,r in enumerate(self.history,self.writes-len(self.history)+1):
-            if (type(r) is not dict or set(r) not in (RECORD_KEYS,RECORD_KEYS|{'program'},RECORD_KEYS|FRAME_KEYS,RECORD_KEYS|FRAME_KEYS|{'program'},
-                    RECORD_KEYS|{'irq_depth'},RECORD_KEYS|{'irq_depth','program'})
+            if (type(r) is not dict or r.keys() not in _RECORD_SCHEMAS
                     or not nonnegative_integer_fields(r,_RECORD_INTEGERS) or r['sequence']!=sequence
                     or not 0<=r['low']<=0xFFFF or not 0<=r['high']<=0xFFFF
                     or not 0<r['generation']<=clock.generation or r['gate'] not in (0,1)

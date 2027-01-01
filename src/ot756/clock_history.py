@@ -43,6 +43,10 @@ class Validator:
         self.counts = self.native.ot756_clock_history_counts
         self.counts.argtypes = [ctypes.POINTER(ctypes.c_uint64)]
         self.counts.restype = None
+        self.queued_history = getattr(self.native, 'ot756_queued_history_validate', None)
+        if self.queued_history is not None:
+            self.queued_history.argtypes = [ctypes.py_object]*3
+            self.queued_history.restype = ctypes.c_int
         self.class_shapes = self.type_dict_pointer = None
         self.ft17_owners = None
         try:

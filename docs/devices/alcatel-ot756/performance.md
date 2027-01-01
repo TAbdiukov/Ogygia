@@ -9,6 +9,91 @@ and acceptance scope. Native work, raw ticks and host elapsed time are
 separate. Physical clock rates, display FPS and real-time pacing require
 independent evidence. [Virtual timing](virtual-time.md) · [Compatibility status](OT756_STATUS.md)
 
+## Saved main-menu navigation, 1 January 2027
+
+The retained release `slot3.ppst`, SHA-256
+`4f9a5dabf9bb6d02f00cf41a34ad166b3bd1d24d14ed2eaf08bcc898894e58a3`,
+opens the native 12-item menu with Directory selected. The external firmware
+has the guide's `fd8c990a…` identity. This state uses `counter32768`,
+`instruction-budget`, 2,000 instructions and four raw ticks per epoch, with
+Fast NOR and the extra heaps off. The source comparison starts at `f95c9b9e`.
+
+The headless replay presses Right through `Keypad.set_host_key`, releases
+after the original key router receives code `0x14` / message `0x1680`, and
+runs 400 epochs. The router sees press after 28 raw ticks and release after
+40. The endpoint advances 1,600 raw ticks, admits 770,258 instruction entries
+and writes 35,968 pixels, including the next complete native menu image.
+These are instruction admissions and virtual counter ticks, not completed
+instructions, physical cycles or a measured handset rate.
+
+The profile identifies repeated queued25 and deadline18 scalar validation,
+ordinary instruction-hook dispatch and LCD MMIO traffic as host costs.
+The instruction hook now gates its longer dispatch chain on the actual sites,
+active decoders and active poll witnesses. IRQ arbitration, ARM opcode-based
+debug output, native instruction history and work accounting retain their
+original paths. Deadline schemas and flat sibling key sets avoid repeated set
+construction.
+
+The optional clock-history companion also scans current active queued25
+write/read journals, including nested scalar IRQ geometry. It checks every
+record, embedded program, grid bound and cross-record relation each time.
+It retains no successful-validation cache and reads no expired guest frame.
+Disabled records, custom owners or methods, noncanonical types, very large
+integers and every failed native proof use the original Python validation.
+Completed backing, active/due state, peer acknowledgements and live hardware
+ownership still run through their existing checks.
+
+Three alternating-order pairs use CPython 3.15.2 with `PYTHON_JIT=1`, the
+same rebuilt companion in both arms, and no profiler or concurrent tests.
+Restore, initial projection, state export and hashing are outside the timed
+400-epoch interval.
+
+| Pair order | Before wall | After wall | Before CPU | After CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Before, after | 5.838 s | 4.469 s | 5.750 s | 4.422 s |
+| After, before | 5.076 s | 4.244 s | 5.063 s | 4.219 s |
+| Before, after | 5.423 s | 4.335 s | 5.359 s | 4.344 s |
+| Median | 5.423 s | 4.335 s | 5.359 s | 4.344 s |
+
+Median host wall time falls **20.1%** and median process CPU time **19.0%**.
+All six endpoints have identical complete CPU, adapter and model manifests,
+excluding archive creation time, and identical contents in all **62 blobs**.
+The native router events, raw ticks, instruction entries and pixel counts
+match exactly. This is a fixed-work navigation replay, with no timer or
+instruction-budget changes.
+
+Build the optional companion for source runs:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/build_ot756_clock_history.py
+```
+
+Use an initialized compiler environment, or the builder's `--zig` option with
+an existing compiler. Packaged builds include the helper. An unavailable or
+older compatible helper retains the Python path.
+
+The optional saved-state regression uses only headless physical contacts. It
+checks native press/release delivery, retained main-menu ownership and changed
+LCD output after Right, Down, Left and Up. Set the exact captured profile:
+
+```powershell
+$env:OT756_FIRMWARE = 'C:\firmware\ot756-full.bin'
+$env:OT756_MENU_STATE = 'C:\phone\slot3.ppst'
+$env:OT756_MENU_CONFIG = 'C:\phone\slot3-profile.json'
+.\.venv\Scripts\python.exe -m pytest tests/test_ot756_menu_navigation.py -p no:faulthandler
+```
+
+`OT756_MENU_CONFIG` merges with normal launch defaults; for this archive its
+JSON must explicitly set `"fast_nor": false`. Other archives need their own
+matching captured settings. Missing optional state input skips this test;
+an explicitly configured missing or incompatible state fails it.
+
+Ignored profiles, paired replay logs, complete endpoint archives and test
+reports are under `artifacts/devices/alcatel-ot756/menu-navigation-20270101/`.
+Full CPU, banked registers, adapter, model graph and every saved blob are the
+equivalence boundary; only archive creation time is excluded. Rendering still
+takes host seconds and this workload does not establish a general FPS rate.
+
 ## Home-to-main-menu latency and fast NOR
 
 The provider and settle harnesses use the explicit `--fast-nor` switch.

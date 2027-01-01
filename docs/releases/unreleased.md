@@ -67,6 +67,11 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Alcatel OT-756
 
+- **Menu navigation.** Reduced instruction-hook dispatch and repeated timer
+  validation costs. A matched saved-menu replay uses 20% less host time while
+  keeping native input, rendering and virtual timing.
+  Existing main-menu save states retain their captured settings.
+  [Saved-menu performance and validation](../devices/alcatel-ot756/performance.md#saved-main-menu-navigation-1-january-2027)
 - **Registered-key feedback.** A held key turns green with a check mark once
   the native key router receives it. The highlight updates before the next LCD
   frame and clears on release, making slow screen updates easier to use.

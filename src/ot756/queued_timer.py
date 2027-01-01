@@ -276,8 +276,10 @@ class QueuedTimerCounter:
             self._scalar_record(self.completed,clock)
             if self.completed['operation'] not in ('write','active-write') or self.completed['write_sequence']!=self.writes:
                 self._fail('completed backing must be the latest exact native write')
-        previous=None
-        for sequence,record in enumerate(self.history,self.writes+self.reads-len(self.history)+1):
+        from .timer_history import accepts
+        native_history = bool(self.history) and accepts(self,clock)
+        previous=self.history[-1] if native_history else None
+        for sequence,record in (() if native_history else enumerate(self.history,self.writes+self.reads-len(self.history)+1)):
             self._scalar_record(record,clock)
             if (record['sequence']!=sequence
                     or previous is not None and (record['first_ticks']<previous['retired_ticks']

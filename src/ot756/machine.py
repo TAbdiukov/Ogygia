@@ -30,6 +30,12 @@ LOW_RAM_END = 0x60000  # Native heap clear 03B6AA14: 3C408 + 23BF8, exclusive.
 MAIN_RAM_END = 0x033CEBB8
 POLICY = 'ot756-bounded-reset-scatter-v1'
 MAX_ZERO_WORK_YIELDS = 32
+
+# Exact dispatch sites only; opcode-based ARM debug instructions, active
+# decoder returns and whole-cycle poll witnesses retain their general paths.
+INSTRUCTION_SITES = frozenset((0x16E5A, 0x16E5C, 0x16E5E, 0x16BEE, 0x16BF0,
+    0x16BF2, 0x03B48F5C, 0x03B6AE38, NOR_PROPERTY_SITE, image_widget.SITE)) | (
+    ROM_LIBRARY_IMPORTS.keys() | GIF_IMPORT_SITES.keys() | JPEG_IMPORT_SITES.keys() | NOR_BYTE_TAIL_CASES.keys())
 COPY_RANGES = ((0, 0xC00000, 0x4F4), (0x033C9958, 0xFF731C, 0x5260),
                (0x3200, 0xFEFF54, 0xEC), (0xD0C8, 0xFCC624, 0x1B17C))
 CLEAR_RANGES = ((0x033C12E0, 0x033C12FC), (0x032A680C, 0x033C12E0),
@@ -239,87 +245,90 @@ class OT756Machine(CoreMachine):
             self.pending = ('irq', None)
             uc.emu_stop()
             return
-        if 0x03B5E6C2 <= address < 0x03B5E6E4:
-            from .free_counter_delay import poll_yield_boundary
-            if poll_yield_boundary(self, address, width):
-                uc.emu_stop()
-                return
         witness = self.flash_execute._poll_witness
-        if (witness.active or (0x3C6D2 <= address < 0x3C778
-                               and self.profile.virtual_epoch_policy == 'instruction-budget')):
-            if witness.observe(self.flash_execute, address, width):
+        if (width == 4 or address in INSTRUCTION_SITES or witness.active
+                or 0x03B5E6C2 <= address < 0x03B5E6E4 or 0x3C6D2 <= address < 0x3C778
+                or self.jpeg_library.active is not None or self.gif_library.active is not None):
+            if 0x03B5E6C2 <= address < 0x03B5E6E4:
+                from .free_counter_delay import poll_yield_boundary
+                if poll_yield_boundary(self, address, width):
+                    uc.emu_stop()
+                    return
+            if (witness.active or (0x3C6D2 <= address < 0x3C778
+                                   and self.profile.virtual_epoch_policy == 'instruction-budget')):
+                if witness.observe(self.flash_execute, address, width):
+                    uc.emu_stop()
+                    return
+            if address in (0x16E5A,0x16E5C,0x16E5E):
+                from .frame_clock import Source1PeriodicClock
+                clock=self.board.frame_clock
+                if type(clock) is Source1PeriodicClock and clock.poll_yield_boundary(address,width):
+                    uc.emu_stop()
+                    return
+            if address in (0x16BEE,0x16BF0,0x16BF2):
+                from .source0_timer import Source0TimerIRQ
+                timer=self.board.source0_timer
+                if type(timer) is Source0TimerIRQ and timer.poll_yield_boundary(address,width):
+                    uc.emu_stop()
+                    return
+            if address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION'):
+                observed = self._observe_startup_admission(width)
+                if observed and self.pending and self.pending[0] == 'stop':
+                    return
+            # Code-hook stops precede the original instruction. The replay path
+            # changes mappings only, retains all registers, then retries this STM.
+            if address == 0x03B6AE38 and self.cpu.reg(2) == 0 and not self.remapped:
+                if not self.profile.virtual_reset_remap:
+                    self.pending = ('trap', 'OT756 physical remap unresolved; virtual policy disabled')
+                else:
+                    self._validate_remap()
+                    self._last_cpu_before = self.cpu.snapshot()
+                    self.pending = ('remap', None)
                 uc.emu_stop()
                 return
-        if address in (0x16E5A,0x16E5C,0x16E5E):
-            from .frame_clock import Source1PeriodicClock
-            clock=self.board.frame_clock
-            if type(clock) is Source1PeriodicClock and clock.poll_yield_boundary(address,width):
+            if width == 4 and debug_channel.recognizes(self, address, width):
+                prepared = debug_channel.prepare(self, address, width)
+                self.pending = ('debug_channel', prepared)
                 uc.emu_stop()
                 return
-        if address in (0x16BEE,0x16BF0,0x16BF2):
-            from .source0_timer import Source0TimerIRQ
-            timer=self.board.source0_timer
-            if type(timer) is Source0TimerIRQ and timer.poll_yield_boundary(address,width):
-                uc.emu_stop()
-                return
-        if address == 0x03B48F5C and not self.milestones.get('STARTUP_ADMISSION'):
-            observed = self._observe_startup_admission(width)
-            if observed and self.pending and self.pending[0] == 'stop':
-                return
-        # Code-hook stops precede the original instruction. The replay path
-        # changes mappings only, retains all registers, then retries this STM.
-        if address == 0x03B6AE38 and self.cpu.reg(2) == 0 and not self.remapped:
-            if not self.profile.virtual_reset_remap:
-                self.pending = ('trap', 'OT756 physical remap unresolved; virtual policy disabled')
-            else:
-                self._validate_remap()
-                self._last_cpu_before = self.cpu.snapshot()
-                self.pending = ('remap', None)
-            uc.emu_stop()
-            return
-        if width == 4 and debug_channel.recognizes(self, address, width):
-            prepared = debug_channel.prepare(self, address, width)
-            self.pending = ('debug_channel', prepared)
-            uc.emu_stop()
-            return
-        if address == NOR_PROPERTY_SITE:
-            prepared = self.nor_property.prepare(address, width)
-            if prepared is not None:
-                self.pending = ('nor_property', prepared)
-                uc.emu_stop()
-                return
-        if address == image_widget.SITE:
-            prepared = image_widget.prepare(self, address, width)
-            if prepared is not None:
-                self.pending = ('image_widget_layout', prepared)
-                uc.emu_stop()
-                return
-        if address in JPEG_IMPORT_SITES or (self.jpeg_library.active is not None
-                                           and self.jpeg_library.recognizes(address)):
-            prepared = self.jpeg_library.prepare(address, width)
-            if prepared is not None:
-                self.pending = ('rom_jpeg', prepared)
-                uc.emu_stop()
-                return
-        if address in GIF_IMPORT_SITES or (self.gif_library.active is not None
-                                          and self.gif_library.recognizes(address)):
-            prepared = self.gif_library.prepare(address, width)
-            if prepared is not None:
-                self.pending = ('rom_gif', prepared)
-                uc.emu_stop()
-                return
-        if address in ROM_LIBRARY_IMPORTS:
-            prepared = self.rom_library.prepare(address, width)
-            if prepared is not None:
-                self.pending = ('rom_hle', prepared)
-                uc.emu_stop()
-                return
-        if address in NOR_BYTE_TAIL_CASES:
-            prepared = self.nor_byte_tail.prepare(address, width)
-            if prepared is not None:
-                self.pending = ('nor_byte_tail', prepared)
-                uc.emu_stop()
-                return
+            if address == NOR_PROPERTY_SITE:
+                prepared = self.nor_property.prepare(address, width)
+                if prepared is not None:
+                    self.pending = ('nor_property', prepared)
+                    uc.emu_stop()
+                    return
+            if address == image_widget.SITE:
+                prepared = image_widget.prepare(self, address, width)
+                if prepared is not None:
+                    self.pending = ('image_widget_layout', prepared)
+                    uc.emu_stop()
+                    return
+            if address in JPEG_IMPORT_SITES or (self.jpeg_library.active is not None
+                                               and self.jpeg_library.recognizes(address)):
+                prepared = self.jpeg_library.prepare(address, width)
+                if prepared is not None:
+                    self.pending = ('rom_jpeg', prepared)
+                    uc.emu_stop()
+                    return
+            if address in GIF_IMPORT_SITES or (self.gif_library.active is not None
+                                              and self.gif_library.recognizes(address)):
+                prepared = self.gif_library.prepare(address, width)
+                if prepared is not None:
+                    self.pending = ('rom_gif', prepared)
+                    uc.emu_stop()
+                    return
+            if address in ROM_LIBRARY_IMPORTS:
+                prepared = self.rom_library.prepare(address, width)
+                if prepared is not None:
+                    self.pending = ('rom_hle', prepared)
+                    uc.emu_stop()
+                    return
+            if address in NOR_BYTE_TAIL_CASES:
+                prepared = self.nor_byte_tail.prepare(address, width)
+                if prepared is not None:
+                    self.pending = ('nor_byte_tail', prepared)
+                    uc.emu_stop()
+                    return
         self.instruction_entries += 1
         self.last_instruction = (address, width)
         # ARMv4T two-byte instructions are Thumb; four-byte Thumb BL and

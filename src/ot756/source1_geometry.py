@@ -16,7 +16,11 @@ _DEFAULT_FIELDS = fields
 
 
 def keys(base, record):
-    return set(base) | ({'irq_depth'} if type(record) is dict and 'irq_depth' in record else set())
+    # The common flat schema already is a set/frozenset. Do not allocate two
+    # new sets for every retained timer record on every device epoch.
+    if type(base) not in (set, frozenset):
+        base = set(base)
+    return base | {'irq_depth'} if type(record) is dict and 'irq_depth' in record else base
 
 
 def frame_sp(clock, canonical, record=None):

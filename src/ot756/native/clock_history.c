@@ -95,6 +95,126 @@ API void ot756_clock_history_counts(u64 *out) {
     if (out) { out[0] = calls; out[1] = accepted; }
 }
 
+/* Fresh scalar-only queued25 proof. This deliberately accepts only
+ * active writes/readbacks. Other grammars and every decline run the original Python
+ * validator, preserving its diagnostics and arbitrary-integer semantics.
+ * All numbers are below 2^48, so the bounded grid products cannot overflow.
+ */
+static int queued_numbers(PyObject *record, PyObject *keys, int count, u64 *out) {
+    int i;
+    Py_ssize_t position = 0;
+    PyObject *key, *value;
+    if (!PyDict_CheckExact(record)) return 0;
+    /* No user equality/hash callback can enter during a canonical scan. */
+    while (PyDict_Next(record, &position, &key, &value))
+        if (!PyUnicode_CheckExact(key)) return 0;
+    for (i = 0; i < count; ++i)
+        if (!number(PyDict_GetItem(record, PyTuple_GetItem(keys, i)), out+i)
+                || out[i] >= (1ULL << 48)) return 0;
+    return 1;
+}
+
+static int queued_geometry(PyObject *record, PyObject *key, u64 sp, u64 *depth) {
+    PyObject *value = PyDict_GetItem(record, key);
+    if (!value) { *depth = 0; return sp == 0x3C2D0; }
+    if (!number(value, depth) || *depth < 2 || *depth > 255 || (sp&3)) return 0;
+    /* Source1 sibling SP -> the scalar handler SP, without reopening frames. */
+    sp += 0x18;
+    return sp >= 0x3BEFC+0x48 && sp+0x10+(*depth-1)*0x34 <= 0x3C2FC-4;
+}
+
+API int ot756_queued_history_validate(PyObject *history, PyObject *context, PyObject *keys) {
+    static const char *record_keys[] = {"sequence", "write_sequence", "generation", "tcb", "sp",
+        "first_ticks", "first_epoch", "retired_ticks", "retired_epoch", "low", "high"};
+    static const char *program_keys[] = {"generation", "loaded", "prior_delta", "commit_frame",
+        "commit_ticks", "commit_epoch", "duration_frames", "due_frame", "due_ticks",
+        "arm_ticks", "arm_epoch", "node", "handle", "tcb", "sp", "source1_generation"};
+    enum { R_SEQUENCE, R_WRITE, R_GENERATION, R_TCB, R_SP, R_FIRST_TICKS, R_FIRST_EPOCH,
+           R_TICKS, R_EPOCH, R_LOW, R_HIGH, R_COUNT };
+    enum { P_GENERATION, P_LOADED, P_DELTA, P_FRAME, P_TICKS, P_EPOCH, P_DURATION,
+           P_DUE_FRAME, P_DUE_TICKS, P_ARM_TICKS, P_ARM_EPOCH, P_NODE, P_HANDLE,
+           P_TCB, P_SP, P_SOURCE1, P_COUNT };
+    enum { Q_WRITES, Q_READS, Q_GENERATION, Q_TICKS, Q_EPOCH, Q_ARM_TICKS,
+           Q_ARM_EPOCH, Q_NUMERATOR, Q_DENOMINATOR, Q_COUNT };
+    u64 c[Q_COUNT], r[R_COUNT], p[P_COUNT], previous_ticks = 0, previous_epoch = 0;
+    u64 previous_generation = 0, previous_write = 0, sequence;
+    Py_ssize_t i, count;
+    PyObject *rkeys, *pkeys, *other;
+    if (!PyTuple_CheckExact(history) || !tuple_numbers(context, Q_COUNT, c)
+            || !PyTuple_CheckExact(keys) || PyTuple_Size(keys) != 3) return 0;
+    rkeys = PyTuple_GetItem(keys, 0); pkeys = PyTuple_GetItem(keys, 1); other = PyTuple_GetItem(keys, 2);
+    if (!PyTuple_CheckExact(rkeys) || PyTuple_Size(rkeys) != R_COUNT
+            || !PyTuple_CheckExact(pkeys) || PyTuple_Size(pkeys) != P_COUNT
+            || !PyTuple_CheckExact(other) || PyTuple_Size(other) != 5) return 0;
+    for (i = 0; i < R_COUNT; ++i) if (!text(PyTuple_GetItem(rkeys, i), record_keys[i])) return 0;
+    for (i = 0; i < P_COUNT; ++i) if (!text(PyTuple_GetItem(pkeys, i), program_keys[i])) return 0;
+    if (!text(PyTuple_GetItem(other, 0), "operation") || !text(PyTuple_GetItem(other, 1), "program")
+            || !text(PyTuple_GetItem(other, 2), "sampled_frame") || !text(PyTuple_GetItem(other, 3), "sampled_word")
+            || !text(PyTuple_GetItem(other, 4), "irq_depth")) return 0;
+    for (i = 0; i < Q_COUNT; ++i) if (c[i] >= (1ULL << 48)) return 0;
+    if (!((c[Q_NUMERATOR] == 49152 && c[Q_DENOMINATOR] == 325)
+            || (c[Q_NUMERATOR] == 1024 && c[Q_DENOMINATOR] == 1))) return 0;
+    count = PyTuple_Size(history);
+    if (count < 1 || count > 32 || c[Q_WRITES]+c[Q_READS] < (u64)count) return 0;
+    sequence = c[Q_WRITES]+c[Q_READS]-(u64)count+1;
+    for (i = 0; i < count; ++i, ++sequence) {
+        PyObject *record = PyTuple_GetItem(history, i), *program;
+        int writing;
+        u64 sampled_frame = 0, sampled_word = 0, expected_frame, remaining, rdepth, pdepth;
+        if (!queued_numbers(record, rkeys, R_COUNT, r)) return 0;
+        writing = text(PyDict_GetItem(record, PyTuple_GetItem(other, 0)), "active-write");
+        if (!writing && !text(PyDict_GetItem(record, PyTuple_GetItem(other, 0)), "active-read")) return 0;
+        if (!queued_geometry(record, PyTuple_GetItem(other, 4), r[R_SP], &rdepth)
+                || PyDict_Size(record) != R_COUNT+(writing ? 2 : 4)+(rdepth != 0)) return 0;
+        if (!writing && (!number(PyDict_GetItem(record, PyTuple_GetItem(other, 2)), &sampled_frame)
+                || !number(PyDict_GetItem(record, PyTuple_GetItem(other, 3)), &sampled_word)
+                || sampled_frame >= (1ULL << 48) || sampled_word > 0x1FFFFFF)) return 0;
+        program = PyDict_GetItem(record, PyTuple_GetItem(other, 1));
+        if (!program || !queued_numbers(program, pkeys, P_COUNT, p)
+                || !queued_geometry(program, PyTuple_GetItem(other, 4), p[P_SP], &pdepth)
+                || PyDict_Size(program) != P_COUNT+(pdepth != 0)) return 0;
+        if (r[R_SEQUENCE] != sequence || !r[R_WRITE] || r[R_WRITE] > c[Q_WRITES]
+                || !r[R_GENERATION] || r[R_GENERATION] > c[Q_GENERATION]
+                || r[R_TCB] < 0x1A3C || r[R_TCB] >= 0x26BC || (r[R_TCB]-0x1A3C)%0x40
+                || !r[R_FIRST_EPOCH] || r[R_FIRST_EPOCH] > r[R_EPOCH] || r[R_EPOCH] > c[Q_EPOCH]
+                || !r[R_FIRST_TICKS] || r[R_FIRST_TICKS] > r[R_TICKS] || r[R_TICKS] > c[Q_TICKS]
+                || r[R_FIRST_EPOCH] > r[R_FIRST_TICKS] || r[R_EPOCH] > r[R_TICKS]
+                || r[R_FIRST_TICKS] < c[Q_ARM_TICKS]
+                || r[R_GENERATION] > (r[R_FIRST_TICKS]-c[Q_ARM_TICKS])*c[Q_DENOMINATOR]/c[Q_NUMERATOR]
+                || !p[P_GENERATION] || p[P_GENERATION] > c[Q_WRITES]
+                || p[P_LOADED] > 0x1FFFFFF || p[P_DELTA] > 0x2000000
+                || p[P_LOADED] != (p[P_DELTA] ? p[P_DELTA]-1 : 0)
+                || p[P_DURATION] != p[P_LOADED]+1 || p[P_DURATION] > 0x2000000
+                || p[P_DUE_FRAME] != p[P_FRAME]+p[P_DURATION]
+                || p[P_DUE_TICKS] != c[Q_ARM_TICKS]+(p[P_DUE_FRAME]*c[Q_NUMERATOR]+c[Q_DENOMINATOR]-1)/c[Q_DENOMINATOR]
+                || p[P_ARM_TICKS] != c[Q_ARM_TICKS] || p[P_ARM_EPOCH] != c[Q_ARM_EPOCH]
+                || !p[P_ARM_EPOCH] || p[P_ARM_EPOCH] > p[P_EPOCH] || p[P_EPOCH] > c[Q_EPOCH]
+                || p[P_ARM_TICKS] > p[P_TICKS] || p[P_TICKS] > c[Q_TICKS] || p[P_EPOCH] > p[P_TICKS]
+                || p[P_FRAME] != (p[P_TICKS]-p[P_ARM_TICKS])*c[Q_DENOMINATOR]/c[Q_NUMERATOR]
+                || !p[P_SOURCE1] || p[P_SOURCE1] > p[P_FRAME]
+                || p[P_TCB] < 0x1A3C || p[P_TCB] >= 0x26BC || (p[P_TCB]-0x1A3C)%0x40
+                || p[P_NODE] < 0x58E8 || p[P_NODE] >= 0x5E48 || (p[P_NODE]-0x58E8)%0x20
+                || p[P_HANDLE] > 0xFFFF || (p[P_HANDLE]&255) != (p[P_NODE]-0x58E8)/0x20
+                || p[P_GENERATION] != r[R_WRITE]
+                || (i && (r[R_FIRST_TICKS] < previous_ticks || r[R_FIRST_EPOCH] < previous_epoch
+                    || r[R_GENERATION] < previous_generation || r[R_WRITE] != previous_write+writing))) return 0;
+        if (writing) {
+            if (r[R_LOW] != (p[P_LOADED]&0xFFFF) || r[R_HIGH] != p[P_LOADED] >> 16
+                    || p[P_SOURCE1] != r[R_GENERATION] || p[P_TCB] != r[R_TCB] || p[P_SP] != r[R_SP] || pdepth != rdepth
+                    || p[P_TICKS] != r[R_TICKS] || p[P_EPOCH] != r[R_EPOCH]) return 0;
+        } else {
+            expected_frame = (r[R_FIRST_TICKS]-p[P_ARM_TICKS])*c[Q_DENOMINATOR]/c[Q_NUMERATOR];
+            if (sampled_frame != expected_frame || sampled_frame < p[P_FRAME]) return 0;
+            remaining = p[P_DUE_FRAME] > sampled_frame ? p[P_DUE_FRAME]-sampled_frame-1 : 0;
+            if (sampled_word != remaining || r[R_LOW] != (sampled_word&0xFFFF)
+                    || r[R_HIGH] != sampled_word >> 16) return 0;
+        }
+        previous_ticks = r[R_TICKS]; previous_epoch = r[R_EPOCH];
+        previous_generation = r[R_GENERATION]; previous_write = r[R_WRITE];
+    }
+    return 1;
+}
+
 /* PyType_GetDict is a public CPython API added in 3.12, outside our 3.11
  * limited-ABI import set. The GIL-held binding supplies its current runtime
  * address when available. It returns a new reference to a read-only namespace
