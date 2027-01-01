@@ -1,8 +1,11 @@
 """OT-756 status detail uses bounded RAM samples and host-only refresh timing."""
 from struct import pack
 
+import pytest
+
 from ot756 import window
 from ot756.window_gauges import gauge_line
+from ot756.view_names import format_view, view_name
 from test_ot756_machine import firmware  # noqa:F401
 from test_ot756_rom_library import controlled_library  # noqa:F401
 
@@ -64,7 +67,7 @@ def test_window_draws_a_separate_gauge_row_and_throttles_reads_across_rebind(
         now[0] += 1.0
         ui.present()
         assert epochs[-1] == (machine, 5000)
-        assert ui.status_detail == 'queue 0 | reclaim 5 | view Home (0x001B) | epoch 5000'
+        assert ui.status_detail == 'queue 0 | reclaim 5 | view Home (static) (0x001B) | epoch 5000'
         rect = ui.status_detail_rect
         assert ui.status_rect.bottom < rect.top < rect.bottom < ui.help_rect.top
         assert ui.small.size(ui.status_detail)[0] < rect.width
@@ -89,3 +92,23 @@ def test_window_draws_a_separate_gauge_row_and_throttles_reads_across_rebind(
             dispose(replacement)
     finally:
         ui.close()
+
+
+@pytest.mark.parametrize('view,name,identifier', [
+    (27, 'Home (static)', '0x001B'),
+    (28, 'Home (animated)', '0x001C'),
+    (172, 'Contacts', '0x00AC'),
+    (264, 'Main menu (12 items)', '0x0108'),
+])
+def test_identified_views_have_readable_aliases_and_keep_native_ids(
+        controlled_library, view, name, identifier):
+    assert view_name(view) == name
+    machine = controlled_library
+    _native_gauges(machine, view, 0, 5)
+    assert gauge_line(machine, 20000) == f'queue 0 | reclaim 5 | view {name} ({identifier}) | epoch 20000'
+
+
+def test_unknown_and_unavailable_views_do_not_gain_invented_names():
+    assert view_name(0x012A) is view_name(None) is None
+    assert format_view(0x012A) == '0x012A'
+    assert format_view(None) == '—'

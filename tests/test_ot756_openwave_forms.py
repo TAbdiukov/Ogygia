@@ -33,6 +33,34 @@ def run(campaign):
     return forms.run_campaign(campaign, (), {}, {"network": "host-only test"})
 
 
+def test_hub_progress_names_the_view_without_replacing_its_native_id(monkeypatch):
+    session = SimpleNamespace(view_id=lambda: 264,
+        m=SimpleNamespace(u32=lambda _address: 0x1BBC, quanta=123,
+                          read=object(), board=SimpleNamespace(lcd=SimpleNamespace(gram_pixel_writes=20480))),
+        browser_schedule=lambda: {})
+    monkeypatch.setattr(forms, 'queue_state', lambda _machine: (0, 5))
+    monkeypatch.setattr(forms, 'browser_lifecycle', lambda _read: {})
+    progress = forms.FormRun.hub_progress(session)
+    assert progress['view'] == 264
+    assert progress['view_name'] == 'Main menu (12 items)'
+
+
+def test_wap_console_progress_names_the_view_and_retains_native_context(monkeypatch, capsys):
+    import audit_ot756_openwave_wap as wap
+
+    monkeypatch.setattr(wap, 'perf_counter', lambda: 61)
+    monkeypatch.setattr(wap, 'browser_lifecycle', lambda _read: {})
+    session = SimpleNamespace(last_progress=0, started=0, state={'quanta': 123},
+        view_id=lambda: 27, row={'case': 'fixture'}, args=SimpleNamespace(seconds=None),
+        m=SimpleNamespace(cpu=SimpleNamespace(reg=lambda _reg: 0x03DF4350),
+                          u32=lambda _address: 0x1BBC, read=object()),
+        storage_progress=lambda: {}, run_quantum=lambda: 'budget_exhausted')
+    wap.WapNavigation.step(session, 'native Home')
+    progress = json.loads(capsys.readouterr().out.split('] ', 1)[1])
+    assert progress['view'] == 27 and progress['view_name'] == 'Home (static)'
+    assert progress['pc'] == '0x03DF4350' and progress['tcb'] == '0x1BBC'
+
+
 @pytest.mark.parametrize(("option_kind", "alternate", "callback", "message"), [
     ("rom", 0, 0, None),
     ("ram", 0, 0, None),

@@ -138,7 +138,9 @@ def test_controlled_home_requires_actual_entry_return_and_committed_owner_withou
     hook(o,m,progress.RETURN);assert o.returned is not None
     m.quanta=home_quantum-500;o.after_epoch();assert not messages
     m.write(p[1],header);m.quanta=home_quantum;o.after_epoch()
-    assert messages==['[OT756] Native Home initialization stage reached',
+    home_label = ('Home (static) (0x001B)' if initializer == progress.HOME_27
+                  else 'Home (animated) (0x001C)')
+    assert messages==['[OT756] Native Home initialization stage reached: ' + home_label,
                       '[OT756] ' + STORAGE_EXPECTATION]
     assert o.home_at == home_quantum and not o.hooks and progress.reporter(m) is o
     set_queue(m, 0)
@@ -177,7 +179,7 @@ def test_post_home_uses_real_queue_length_and_continues_past_estimate(controlled
     m.quanta += progress.QUEUE_SAMPLE_QUANTA
     o.after_epoch()
     assert messages == [
-        '[OT756] Native Home initialization stage reached',
+        '[OT756] Native Home initialization stage reached: Home (animated) (0x001C)',
         '[OT756] ' + STORAGE_EXPECTATION,
         '[OT756] Post-Home storage: 59506/~74506 quanta · queue unavailable',
         '[OT756] Post-Home storage: 64506/~74506 quanta · queue 75',
@@ -284,7 +286,7 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
         'Boot progress: 5000/~70000 quanta',
         'Camera startup animation stage reached',
         'Camera startup animation stage reached · 10000/~70000 quanta',
-        'Native Home initialization stage reached',
+        'Native Home initialization stage reached: Home (animated) (0x001C)',
         STORAGE_EXPECTATION,
         'Post-Home storage: 10001/~30000 quanta · queue 9',
         'Post-Home storage: 15000/~30000 quanta · queue 9',
@@ -295,7 +297,7 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
         '[OT756] Boot progress: 5000/~70000 quanta',
         '[OT756] Camera startup animation stage reached',
         '[OT756] Boot progress: 10000/~70000 quanta',
-        '[OT756] Native Home initialization stage reached',
+        '[OT756] Native Home initialization stage reached: Home (animated) (0x001C)',
         '[OT756] ' + STORAGE_EXPECTATION,
         '[OT756] Post-Home storage: 10001/~30000 quanta · queue 9',
         '[OT756] Post-Home storage: 15000/~30000 quanta · queue 9',

@@ -20,6 +20,7 @@ from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ot756_campaign import u3_campaign as u3
+from ot756.view_names import format_view, view_name
 
 ROOT = u3.ROOT
 FIXTURES = ROOT / 'fixtures/openwave-forms'
@@ -582,9 +583,10 @@ def fixture_preparation(root, directories, plan, source, runtime):
                                 expected_bytes=0, groups_acknowledged=0, retransmissions=0,
                                 last_transaction_id=None, wsp_state=machine.read(0x0331AB80, 1)[0],
                                 native_view=context.get('view'), **storage)
+                progress['native_view_name'] = view_name(progress['native_view'])
                 u3.write_json(root / 'status.json', progress)
                 print(f"{phase} | {progress['elapsed_wall']:.0f}s | epoch {machine.quanta} | "
-                      f"view {progress['native_view']} | queue {storage['queue']} | reclaim {storage['reclaim']} | "
+                      f"view {format_view(progress['native_view'])} | queue {storage['queue']} | reclaim {storage['reclaim']} | "
                       f"NOR pending {storage['nor_pending']} | UDP 0/0 | WSP {progress['wsp_state']}", flush=True)
                 self.heartbeat = monotonic()
             if checkpoint and monotonic() >= self.next_save:

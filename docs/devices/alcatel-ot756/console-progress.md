@@ -20,7 +20,8 @@ Two notices identify startup stages even if they occur after the boot estimate.
   of the root header as the view identifier. The adjacent bytes and
   the optimization selection do not decide whether the notice prints.
   A restored Home state by itself does not satisfy this observation. The message is
-  `Native Home initialization stage reached`.
+  `Native Home initialization stage reached: Home (static) (0x001B)` or
+  `Native Home initialization stage reached: Home (animated) (0x001C)`.
 
 Once the Home milestone is reached, the observer announces an expected
 20,000 quanta of storage work. If work takes longer, it adds 40,000 quanta
@@ -50,12 +51,14 @@ boot progress.
 ## Live gauges
 
 The OT-756 window shows a line like
-`queue 0 | reclaim 5 | view Home (0x001B) | epoch 74500`
+`queue 0 | reclaim 5 | view Home (static) (0x001B) | epoch 74500`
 below the status. It remains visible after boot.
 
 - **Epoch** is the current guest work counter, the same counter used for boot quanta.
 - **View** is the native identifier from the top of the active GUI stack.
-  The display shows hexadecimal IDs and labels 0x001B and 0x001C as Home.
+  The display keeps hexadecimal IDs and labels the identified static and
+  animated Home routes, Main menu (12 items), and Contacts.
+  [View names and native verification](view-names.md)
   [Native GUI context](native-home-context.md)
 - **Queue** is the number of pending native storage jobs in the initialized
   queue header. **Reclaim** is the raw native flash reclaim phase.

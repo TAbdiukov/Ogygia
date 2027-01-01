@@ -4,6 +4,12 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Shared
 
+- **Regression progress.** The firmware regression runner updates one console
+  percentage line by default, including parallel runs. Interrupted and
+  early-stop runs retain their partial percentage. Use `--no-progress` to hide it.
+  Regression checks now match the startup options and window sizes, and wait
+  for native W5200 key delivery.
+  [Regression commands](../README.md#running-firmware-regression)
 - **One-file crash reports.** All four machines write a compact, tab-indented
   JSON report in `crashreports/` when emulation stops with an error. Reports
   include the build and firmware identity, the error and its causes, the
@@ -54,10 +60,15 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Alcatel OT-756
 
-- **Post-Home storage.** The window and console show the elapsed quanta and
-  queue length against a typical 30,000–50,000-quanta range. Reporting continues
+- **Post-Home storage.** The window and console announce an expected 20,000
+  quanta, extending by 40,000 to 60,000 if needed. Current and expected totals
+  include the work counter at Home. Reporting continues past either estimate
   until the queue reaches zero.
   [Boot progress and gauges](../devices/alcatel-ot756/console-progress.md)
+- **View names.** Window gauges, Home notices and WAP campaign progress name
+  **Home (static)**, **Home (animated)**, **Main menu (12 items)** and **Contacts**,
+  while retaining native view IDs.
+  [Aliases and native check](../devices/alcatel-ot756/view-names.md)
 - **Heap settings.** **Larger Java heap** applies live until the first JBlend
   launch. **Extra Openwave heap** applies live until the browser allocator
   starts initialization. After that point, changing the corresponding setting
@@ -68,6 +79,7 @@ Changes since [v0.4.0](v0.4.0.md).
   `--extra-openwave-heap`.
   [Configuration](../devices/alcatel-ot756/README.md#controls-and-host-features)
 - **Upload progress.** Estimated storage percentages use a visible tilde.
+  The panel and compact view also show completed storage commits beside the percentage.
   A **Commit** step shows the final storage drain after byte verification.
   Java installation and its saved-file check stay under **Install**.
   [File transfer](../devices/alcatel-ot756/file-transfer.md)

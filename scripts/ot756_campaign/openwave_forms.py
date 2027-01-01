@@ -32,6 +32,7 @@ from ot756.firmware import validate_image
 from ot756.machine import OT756Machine
 from ot756.profile import OT756Profile
 from ot756.text_input import NativeTextInput
+from ot756.view_names import view_name
 from ot756.text_targets import BROWSER_PRIORITY_QUEUE, BROWSER_VIEWS, focused_text_target
 from ot756_campaign.epoch_policy import lineage, select_epoch_policy
 from ot756_campaign.openwave_forms_report import read_object, write_report
@@ -210,7 +211,8 @@ class FormRun(WapNavigation):
 
     def hub_progress(self):
         queue, reclaim = queue_state(self.m)
-        return dict(view=self.view_id(), task=f"0x{self.m.u32(TCB_CURRENT):04X}", epoch=self.m.quanta,
+        view = self.view_id()
+        return dict(view=view, view_name=view_name(view), task=f"0x{self.m.u32(TCB_CURRENT):04X}", epoch=self.m.quanta,
                     queue=queue, reclaim=reclaim, lcd_writes=self.m.board.lcd.gram_pixel_writes,
                     browser=browser_lifecycle(self.m.read), **self.browser_schedule())
 

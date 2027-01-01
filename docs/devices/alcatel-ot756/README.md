@@ -70,7 +70,9 @@ clock and compatible settings. [Launch defaults](launch-defaults.md) · [Virtual
 The phone window and console show boot quanta, native startup milestones
 and storage progress from the Home milestone until the queue reaches zero.
 The row below the window status shows queue length, reclaim phase,
-foreground view and epoch. [Boot progress and gauges](console-progress.md)
+foreground view and epoch. Identified views have readable aliases: **Home
+(static)**, **Home (animated)**, **Main menu (12 items)** and **Contacts**.
+[Boot progress and gauges](console-progress.md) · [View names](view-names.md)
 
 | Host key | Handset action |
 | --- | --- |

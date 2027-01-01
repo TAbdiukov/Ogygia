@@ -6,6 +6,7 @@ from unicorn import UC_HOOK_CODE
 
 from .lcd import HEIGHT, WIDTH
 from .storage_status import read_queue_length
+from .view_names import format_view
 
 HOME_27,HOME_28,RETURN=0x03D8EA06,0x03D91C30,0x03DF4350
 HOME_INITIALIZERS={HOME_27:27,HOME_28:28}
@@ -202,7 +203,8 @@ class BootProgress:
                     self.next_queue_check = q + 1
                     self.next_storage_step = q + 1
                     self._close_hooks()
-                    self._notice('Native Home initialization stage reached')
+                    self._notice('Native Home initialization stage reached: '
+                                 + format_view(self.returned['view_id']))
                     self._notice(f'Post-Home storage expected: {POST_HOME_QUANTA_ESTIMATE} quanta; '
                                  f'extended work adds {POST_HOME_EXTRA_QUANTA} '
                                  f'({POST_HOME_QUANTA_ESTIMATE + POST_HOME_EXTRA_QUANTA} total)')

@@ -1,13 +1,10 @@
 """Passive OT-756 UI and NOR fields, sampled by the host window."""
 from unicorn import UcError
 
-from .boot_progress import HOME_INITIALIZERS
 from .machine import MAIN_RAM_END
 from .storage_status import read_storage_status
 from .text_targets import ACTIVE_COUNT, ACTIVE_IDS, ROOTS
-
-
-HOME_VIEWS = frozenset(HOME_INITIALIZERS.values())
+from .view_names import format_view
 
 
 def _active_view(read):
@@ -31,8 +28,5 @@ def gauge_line(machine, epoch):
     except UcError:
         view = None
     queue, reclaim = read_storage_status(read)
-    view_label = '—' if view is None else f'0x{view:04X}'
-    if view in HOME_VIEWS:
-        view_label = f'Home ({view_label})'
     return (f'queue {queue if queue is not None else "—"} | '
-            f'reclaim {reclaim if reclaim is not None else "—"} | view {view_label} | epoch {epoch}')
+            f'reclaim {reclaim if reclaim is not None else "—"} | view {format_view(view)} | epoch {epoch}')

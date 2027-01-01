@@ -22,6 +22,7 @@ from ot756.input import KEY_LOGICAL_CODES
 from ot756.openwave_heap import owns_span as openwave_arena_span
 from ot756.state import dispose
 from ot756.text_input import NativeTextInput
+from ot756.view_names import view_name
 from ot756.text_targets import (
     ACTIVE_COUNT, ACTIVE_IDS, BOUND_ROOT, BROWSER_HEAP, BROWSER_HEAP_SIZE,
     BROWSER_VIEW_INDEX, BROWSER_VIEWS, CURRENT,
@@ -378,8 +379,9 @@ class WapNavigation(Navigation):
         now = perf_counter()
         if now - self.last_progress >= 60:
             self.last_progress = now
+            view = self.view_id()
             progress = dict(stage=stage, elapsed=round(now - self.started, 2), epochs=self.state["quanta"],
-                            view=self.view_id(), pc=f"0x{self.m.cpu.reg(15):08X}",
+                            view=view, view_name=view_name(view), pc=f"0x{self.m.cpu.reg(15):08X}",
                             tcb=f"0x{self.m.u32(TCB_CURRENT):04X}",
                             **browser_lifecycle(self.m.read), **self.storage_progress())
             print(f"[L3 {self.row['case']}] {json.dumps(progress)}", flush=True)
