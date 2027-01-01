@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import sys
 import sysconfig
+import weakref
 
 from phoneemu.memory import AddressSpace, MemoryRegion
 
@@ -15,6 +16,12 @@ METADATA_NAME = 'clock-history-build.json'
 ABI = 1
 KEYS = ('generation','tcb','stack_kind','stack_base','stack_size','interrupted_sp','sp',
         'first_ticks','first_epoch','retired_ticks','retired_epoch','status_first','status_final','irq_depth')
+
+
+def _release_shape_programs(programs, release):
+    for _, pointer in programs.values():
+        release(pointer)
+    programs.clear()
 
 
 class Validator:
@@ -50,7 +57,8 @@ class Validator:
         for name, symbol, arguments in (
                 ('deadline_history', 'ot756_deadline_history_validate', 3),
                 ('source0_history', 'ot756_source0_history_validate', 3),
-                ('u16_tuple', 'ot756_u16_tuple_validate', 1)):
+                ('u16_tuple', 'ot756_u16_tuple_validate', 1),
+                ('instruction_ranges', 'ot756_instruction_ranges_match', 4)):
             scan = getattr(self.native, symbol, None)
             if scan is not None:
                 scan.argtypes = [ctypes.py_object]*arguments
@@ -76,6 +84,37 @@ class Validator:
                 ft17.restype = ctypes.c_int
                 self.ft17_owners = ft17
         self.metadata = metadata
+        self.shape_prepare = self.shape_match = self.owner_match = None
+        self._shape_programs = {}
+        self._original_shapes, self._original_owners = self.class_shapes, self.ft17_owners
+        try:
+            prepare = self.native.ot756_class_shapes_prepare
+            release = self.native.ot756_class_shapes_release
+            match = self.native.ot756_class_shapes_prepared_match
+            owners = self.native.ot756_ft17_owners_prepared_match
+        except AttributeError:
+            pass
+        else:
+            prepare.argtypes = [ctypes.py_object]; prepare.restype = ctypes.c_void_p
+            release.argtypes = [ctypes.c_void_p]; release.restype = None
+            match.argtypes = [ctypes.c_void_p]*2; match.restype = ctypes.c_int
+            owners.argtypes = [ctypes.py_object,ctypes.py_object,ctypes.c_void_p,
+                               ctypes.py_object,ctypes.py_object,ctypes.c_void_p]
+            owners.restype = ctypes.c_int
+            self.shape_prepare, self.shape_match, self.owner_match = prepare, match, owners
+            weakref.finalize(self, _release_shape_programs, self._shape_programs, release)
+
+    def shape_program(self, shapes):
+        """Retain only parsed immutable expected bindings, never live results."""
+        row = self._shape_programs.get(id(shapes))
+        if row is not None and row[0] is shapes:
+            return row[1]
+        if self.shape_prepare is None or len(self._shape_programs) >= 32:
+            return None
+        pointer = self.shape_prepare(shapes)
+        if pointer:
+            self._shape_programs[id(shapes)] = (shapes,pointer)
+        return pointer
 
 
 @lru_cache(maxsize=1)
@@ -126,6 +165,10 @@ def class_shapes_match(shapes):
     validator = get_validator()
     if type(validator) is not Validator or validator.class_shapes is None:
         return None
+    if validator.class_shapes is validator._original_shapes and validator.shape_match is not None:
+        pointer = validator.shape_program(shapes)
+        if pointer:
+            return True if validator.shape_match(pointer, validator.type_dict_pointer) == 1 else None
     return True if validator.class_shapes(shapes, validator.type_dict_pointer) == 1 else None
 
 
@@ -134,6 +177,11 @@ def ft17_owners_match(machine, view, classes, instances):
     validator = get_validator()
     if type(validator) is not Validator or validator.ft17_owners is None:
         return None
+    if validator.ft17_owners is validator._original_owners and validator.owner_match is not None:
+        pointer = validator.shape_program(classes)
+        if pointer:
+            return True if validator.owner_match(machine, view, pointer, instances,
+                                                  '__mro__', validator.type_dict_pointer) == 1 else None
     if validator.ft17_owners(machine, view, classes, instances,
                              '__mro__', validator.type_dict_pointer) == 1:
         return True

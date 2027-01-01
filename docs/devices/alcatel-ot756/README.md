@@ -9,7 +9,7 @@ services. Some native screens take multiple host seconds to advance.
 
 Native instruction observation, LCD data transport and fresh native timer
 validation reduce saved-menu host cost while retaining the original work and
-timing. [Menu navigation measurements](performance.md#timer-and-validation-follow-up-1-january-2027)
+timing. [Menu navigation measurements](performance.md#boot-checkpoint-and-redraw-follow-up-1-january-2027)
 
 - **Home and input.** Native Home, menus with physical contacts and selected
   returns have firmware-backed results. Optional direct typing uses the

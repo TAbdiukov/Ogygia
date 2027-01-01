@@ -229,3 +229,46 @@ def test_ft17_missing_batch_uses_full_python_owner_proof(controlled_library, mon
     assert poll._owners_stock(machine, view)
     monkeypatch.setitem(vars(machine.flash), '_unit', lambda *args: pytest.fail('foreign NOR method called'))
     assert not poll._owners_stock(machine, view)
+
+
+def test_prepared_expected_bindings_keep_scanning_live_namespaces(available, monkeypatch):
+    if available.shape_prepare is None:
+        pytest.skip('Optional immutable shape grammar unavailable')
+    available = native.Validator(available.path)
+    class Owner:
+        value = object()
+    expected = captured(Owner)
+    program = available.shape_program(expected)
+    assert program and available.shape_program(expected) == program
+    assert available.shape_match(program, available.type_dict_pointer) == 1
+    old = Owner.value
+    Owner.value = object()
+    assert available.shape_match(program, available.type_dict_pointer) == 0
+    Owner.value = old
+    assert available.shape_match(program, available.type_dict_pointer) == 1
+    with monkeypatch.context() as patch:
+        patch.setattr(available, 'shape_match', None)
+        patch.setattr(native, 'get_validator', lambda: available)
+        assert native.class_shapes_match(expected) is True
+
+
+def test_prepared_grammar_releases_its_strong_source_reference(available):
+    if available.shape_prepare is None:
+        pytest.skip('Optional immutable shape grammar unavailable')
+    class Owner:
+        value = object()
+    expected = captured(Owner)
+    refs = sys.getrefcount(expected)
+    program = available.shape_prepare(expected)
+    assert program and sys.getrefcount(expected) == refs+1
+    available.native.ot756_class_shapes_release(program)
+    assert sys.getrefcount(expected) == refs
+
+
+@pytest.mark.parametrize('value', ((), [], ((object(),()),), ((type,[]),), ((type,((1,0),)),)))
+def test_preparation_declines_bad_grammar_without_retaining_it(available, value):
+    if available.shape_prepare is None:
+        pytest.skip('Optional immutable shape grammar unavailable')
+    refs = sys.getrefcount(value)
+    assert not available.shape_prepare(value)
+    assert sys.getrefcount(value) == refs

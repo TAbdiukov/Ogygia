@@ -21,6 +21,8 @@ def test_saved_main_menu_redraws_after_each_native_direction(firmware, tmp_path)
     if not source:
         pytest.skip('Set OT756_MENU_STATE to an external released-contact main-menu state')
     assert Path(source).is_file(), 'OT756_MENU_STATE is missing'
+    budget = int(os.environ.get('OT756_MENU_QUANTA_PER_KEY', '1000'))
+    assert 1 <= budget <= 100000, 'OT756_MENU_QUANTA_PER_KEY requires 1..100000'
     profile = load_runtime_profile(os.environ.get('OT756_MENU_CONFIG'))
     seed = OT756Machine(firmware, profile, output=tmp_path, fresh=True,
                         audio_config={'playback': False})
@@ -43,7 +45,7 @@ def test_saved_main_menu_redraws_after_each_native_direction(firmware, tmp_path)
                 held = True
                 machine.board.keypad.set_host_key(key, True)
                 try:
-                    for _ in range(1000):
+                    for _ in range(budget):
                         assert machine.run(1) == 'budget_exhausted'
                         if held and (code, PRESS) in routes[first:]:
                             machine.board.keypad.set_host_key(key, False)
@@ -56,7 +58,7 @@ def test_saved_main_menu_redraws_after_each_native_direction(firmware, tmp_path)
                 assert _active_view(machine.read) == 264
                 projection = machine.board.lcd.projection()
                 assert projection['available']
-                assert hashlib.sha256(projection['rgb']).digest() != previous
+                assert hashlib.sha256(projection['rgb']).digest() != previous, key
         finally:
             machine.uc.hook_del(hook)
     finally:

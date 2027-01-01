@@ -219,6 +219,98 @@ directions. [Validation and package results](validation.md#timer-and-validation-
 Ignored inputs, profiles, paired endpoint archives, tests and build logs are
 under `artifacts/devices/alcatel-ot756/menu-timer-validation-20270101/`.
 
+## Boot checkpoint and redraw follow-up, 1 January 2027
+
+This comparison starts at `9fe0fe4b` and uses release slot4, SHA-256
+`6ea4b3c21a08502981b0806eb8c8bad54c0ba7507baf3c4f2851bac306950f92`.
+It is a saved early-boot continuation at Q21,078, view6 and 102,400 cumulative
+pixels. Its captured settings retain `counter32768`, instruction-budget
+epochs, 2,000 instructions, four raw ticks and Fast NOR off. Firmware remains
+the guide's `fd8c990a…` image. This is separate from the earlier slot3 workload.
+
+The initial 2,000-epoch profile records 1,416 durable NOR completions and no
+new frame. Of 69.3 profiled seconds, FT17 busy-poll observation consumes 15.4,
+NOR persistence 15.6 and instruction-observer publication 7.1. Persistence
+includes 6.5 seconds in fsync. These overlapping diagnostic costs identify
+targets; ordinary runs below establish latency.
+
+SIM journal validation also constructs its four schema sets once per scan,
+instead of rebuilding all four sets and their dictionary for each retained
+row. Every row, payload, chronology and mutable-owner alias check still runs.
+
+The optional companion now preparses the immutable expected class bindings
+used by FT17 ownership checks. Every actual namespace, value identity, class
+and instance check still runs on each call. Strong ownership retains the
+expected tuples until their native grammar is released. No successful check
+or live namespace is cached. A separate fresh comparator rereads current
+memory-region bounds and permissions before reusing an equal instruction-range
+buffer, avoiding repeated Python signature allocation. Every decline keeps
+the original Python path. Simpler primitive guards remove generator work.
+
+Each NOR completion now writes its complete canonical JSON payload in one
+buffered call. Flush, fsync, close and atomic replacement retain their original
+ordering before publishing completed ARRAY bytes. Virtual program/erase
+latencies and per-operation durability are unchanged. Complete durable files
+remain byte-identical in the comparisons.
+
+Two exploratory 3,461-epoch pairs resume the exact slot4 through its first
+20,480 new pixels, at Q24,539. Each admits 4,205,650 instruction entries,
+advances 13,844 raw ticks and completes the same 1,416 NOR operations.
+
+| Exploratory boot interval | Before | After |
+| --- | ---: | ---: |
+| First pair wall time | 67.809 s | 62.634 s |
+| First pair CPU time | 59.906 s | 55.828 s |
+| Second pair wall time | 50.324 s | 54.010 s |
+| Second pair CPU time | 44.344 s | 48.234 s |
+
+The opposite results do **not establish a reliable boot-redraw speedup**.
+These exploratory revisions precede the final SIM schema cleanup. Their
+endpoint is another boot display, with view6 retained, rather than a full
+cold boot. Both pairs retain exact endpoint and durable-file equality.
+
+A separate ordinary baseline continuation from slot4 reaches the original
+static Home initializer at Q52,658 and its caller return with Home active at
+Q53,963. After 500 opportunities, a physical Select contact reaches its native
+press/release router at Q54,466/Q54,470. The captured 12-icon Directory menu
+at Q55,795 has SHA-256
+`c735d2c88a64ab0aad11acfb2fac92e95ffe1cbbc7fa1555b1331c2e6320466e`.
+This derived input is frozen for the navigation comparison; no guest entry,
+GUI call, register edit or synthetic event creates it.
+
+Initial three-pair navigation trials also reversed their small gain on a
+repeat. The final-code retry therefore runs **six alternating-order pairs**,
+with identical process-local affinity to logical CPU7, after all tests/builds
+finish. Each presses Right, releases after its original router receipt and
+runs 400 epochs. CPython 3.15.2 uses `PYTHON_JIT=1`, without a profiler.
+Both arms verify identical nonmissing shared-backend and companion DLL hashes;
+the retry also verifies unchanged source hashes across all twelve runs.
+Restore, initial projection and state export are untimed.
+
+| Pair order | Before wall | After wall | Before CPU | After CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Before, after | 2.443 s | 2.418 s | 2.438 s | 2.375 s |
+| After, before | 3.121 s | 2.403 s | 3.063 s | 2.406 s |
+| Before, after | 2.965 s | 2.489 s | 2.906 s | 2.469 s |
+| After, before | 2.399 s | 2.350 s | 2.359 s | 2.328 s |
+| Before, after | 3.262 s | 2.058 s | 3.156 s | 2.063 s |
+| After, before | 2.399 s | 2.188 s | 2.344 s | 2.156 s |
+| Median | 2.704 s | 2.377 s | 2.672 s | 2.352 s |
+
+Median navigation wall time falls **12.1%**, CPU time **12.0%**, and time to
+20,480 new pixels **8.5%**, from **1.892 to 1.731 seconds**. Every arm reaches
+that threshold at epoch243 after 464,667 instruction admissions. The fixed
+endpoint admits 771,665 entries and advances 1,600 ticks. All six pairs favor
+the candidate, but redraw reductions range from 0.1% to 40.0%, with several
+slow baseline runs. This controlled retry supports the measured improvement;
+its spread and the earlier reversals limit generalization to other host runs.
+
+Within each workload, complete CPU, adapter and model manifests, excluding
+archive creation time, all **62 saved blobs**, and durable NOR files match
+exactly. [Checks and package results](validation.md#boot-checkpoint-and-redraw-follow-up)
+Ignored lineage states, profiles, captures, paired archives and test/build logs
+are under `artifacts/devices/alcatel-ot756/slot4-redraw-20270101/`.
+
 ## Home-to-main-menu latency and fast NOR
 
 The provider and settle harnesses use the explicit `--fast-nor` switch.

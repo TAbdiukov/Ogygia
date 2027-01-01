@@ -120,6 +120,39 @@ The installed source slot3 retains its frozen SHA-256. Inputs, captures,
 complete states, test XML, boundary results and build logs remain ignored
 under `artifacts/devices/alcatel-ot756/menu-timer-validation-20270101/`.
 
+## Boot checkpoint and redraw follow-up
+
+The [slot4 measurements](performance.md#boot-checkpoint-and-redraw-follow-up-1-january-2027)
+freeze the early-boot archive `6ea4b3c2…` and derive Home and the 12-icon
+Directory menu through ordinary native execution and physical contacts.
+The final retry's twelve endpoints preserve identical complete manifests,
+excluding creation time, all **62 blobs**, work counters, key routes and
+durable NOR bytes. Both exploratory boot pairs also retain that equality;
+their timing results disagree and do not establish a boot speedup.
+
+Completed selections and reruns establish **515 distinct passing checks**,
+with no unresolved failures or skips. Coverage includes live namespace
+add/remove/rebind/order changes, foreign metaclasses and equality callbacks,
+reference release, malformed expected grammar, missing-helper fallback,
+current mapping mutations, custom-accessor read order, native instruction
+history, original LCD transfers and projection, NOR poll modes/owners,
+durable compression/serialization/partial-write/flush/fsync/replace failures,
+atomic retry, card/SIM protocols and their archives.
+
+The initial broader run passes 328 cases and fails the optional menu display
+check at its fixed 1,000-epoch window. The unchanged baseline reproduces it:
+Left reaches its real press/release router, but its redraw arrives between
+1,000 and 2,000 epochs. The headless check now accepts an explicit
+`OT756_MENU_QUANTA_PER_KEY` budget, retaining its 1,000 default. Both baseline
+and candidate pass all four directions with 2,000 epochs per key for this
+boot-derived input. Initial failures and successful reruns are retained
+separately. No emulator clock or guest work allowance changes.
+
+Broader native-publication and batched-context prototypes were slower or
+inconclusive in direct comparisons and were discarded. The full-device suite
+was not run. Inputs, lineage, profiles, retry archives, XML and build records
+remain ignored under `artifacts/devices/alcatel-ot756/slot4-redraw-20270101/`.
+
 ## Verified coverage
 
 | Area | Representative check |

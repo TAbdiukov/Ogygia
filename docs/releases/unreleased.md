@@ -93,6 +93,13 @@ Changes since [v0.4.0](v0.4.0.md).
   matched pairs. The redraw threshold arrives 12% sooner, with identical
   native work and complete state.
   [Timer measurements and validation](../devices/alcatel-ot756/performance.md#timer-and-validation-follow-up-1-january-2027)
+- **Boot and redraw overhead.** Preparsed expected bindings keep fresh NOR
+  ownership checks cheaper, while live mapping comparisons reduce callback
+  allocations. SIM journal scans also reuse their per-scan schema sets.
+  A six-pair retry from slot4's boot-derived menu reduces median redraw
+  latency by 8.5%, with substantial timing spread. Boot-redraw trials remain
+  inconclusive. Durable storage ordering and complete state are retained.
+  [Slot4 evidence](../devices/alcatel-ot756/performance.md#boot-checkpoint-and-redraw-follow-up-1-january-2027)
 - **Registered-key feedback.** A held key turns green with a check mark once
   the native key router receives it. The highlight updates before the next LCD
   frame and clears on release, making slow screen updates easier to use.

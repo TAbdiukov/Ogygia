@@ -484,14 +484,18 @@ class CardChannelTransport:
                    self.card.records,self.card.invalidated,self.card.header,self.card.data,self.card.rx,self.card.read_files]
         mutable += [v for v in (p,e,r) if v is not None]
         previous = (0,0,0)
+        journal_keys = {
+            'power': {'kind','ticks','epoch','entry','value'},
+            'reset': {'kind','ticks','epoch','entry','generation','inserted'},
+            'tx': {'kind','ticks','epoch','entry','generation','data'},
+            'retired': {'kind','ticks','epoch','entry','event_kind','generation','value'}}
         for row in self.history:
             if type(row) is not dict: raise ValueError('Invalid OT756 SIM journal row')
             mutable.append(row)
             kind = row.get('kind')
             if type(kind) is not str: raise ValueError('Invalid OT756 SIM journal kind')
-            extra = {'power':{'value'},'reset':{'generation','inserted'},'tx':{'generation','data'},
-                     'retired':{'event_kind','generation','value'}}.get(kind)
-            if (extra is None or set(row) != {'kind','ticks','epoch','entry'}|extra
+            expected = journal_keys.get(kind)
+            if (expected is None or set(row) != expected
                     or any(type(row[k]) is not int or not previous[i] <= row[k] <= getattr(self,'last_'+k)
                            for i,k in enumerate(('ticks','epoch','entry'))) or row['epoch'] > row['ticks']):
                 raise ValueError('Invalid OT756 SIM journal chronology')

@@ -148,7 +148,8 @@ class InstructionObserver:
                 or InterruptController.__getattribute__ is not object.__getattribute__
                 or vars(InterruptController).get('pending_irq') is not _IRQ_PENDING
                 or getattr(irq.eligible_irq, '__func__', None) is not _IRQ_ELIGIBLE
-                or any(type(v) is not int for v in (irq.depth, irq.mask, irq.causes))
+                or type((irq_fields := (irq.depth, irq.mask, irq.causes))[0]) is not int
+                or type(irq_fields[1]) is not int or type(irq_fields[2]) is not int
                 or irq.depth == 0 and irq.pending_irq
                 or m.pending is not None or m.flash_execute._poll_witness.active
                 or m.jpeg_library.active is not None or m.gif_library.active is not None
@@ -163,11 +164,19 @@ class InstructionObserver:
                 or any('descriptors' in vars(cls) for cls in AddressSpace.__mro__)
                 or getattr(m.read, '__func__', None) is not CoreMachine.read
                 or getattr(m.memory.read, '__func__', None) is not AddressSpace.read
-                or any(actual is not expected for actual, expected in zip(
-                    (MemoryRegion.__getattribute__, *(vars(MemoryRegion).get(k)
-                     for k in ('base', 'size', 'permissions'))), _REGION_ACCESS))
-                or type(m.memory.descriptors) is not list
-                or any(type(r) is not MemoryRegion for r in m.memory.descriptors)):
+                or (region_access := (MemoryRegion.__getattribute__, vars(MemoryRegion).get('base'),
+                                      vars(MemoryRegion).get('size'), vars(MemoryRegion).get('permissions')))[0] is not _REGION_ACCESS[0]
+                or region_access[1] is not _REGION_ACCESS[1]
+                or region_access[2] is not _REGION_ACCESS[2]
+                or region_access[3] is not _REGION_ACCESS[3]
+                or type(m.memory.descriptors) is not list):
+            return
+        match = getattr(self.validator, 'instruction_ranges', None)
+        if match is not None and match(m.memory.descriptors, self._range_signature,
+                                      MemoryRegion, ('base','size','permissions')) == 1:
+            self.state.active = 1
+            return
+        if any(type(r) is not MemoryRegion for r in m.memory.descriptors):
             return
         signature = tuple((r.base, r.size, r.permissions) for r in m.memory.descriptors)
         if any(type(base) is not int or type(size) is not int or type(perms) is not str

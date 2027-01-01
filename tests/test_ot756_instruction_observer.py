@@ -177,3 +177,51 @@ def test_missing_optional_companion_retains_original_hook(firmware, tmp_path, mo
         assert m.instruction_entries == 13
     finally:
         dispose(m)
+
+
+@pytest.mark.parametrize('changed', ('permissions','base','size','foreign-region','foreign-scalar'))
+def test_live_mapping_comparison_rejects_changed_values_after_warming(loop, changed):
+    from dataclasses import replace
+    m=loop; o=m._instruction_observer; scan=getattr(o.validator,'instruction_ranges',None)
+    if scan is None: pytest.skip('Optional fresh mapping comparator unavailable')
+    o.running=True
+    try:
+        o.publish(); regions=m.memory.descriptors
+        assert scan(regions,o._range_signature,native.MemoryRegion,('base','size','permissions'))==1
+        index=next(i for i,r in enumerate(regions) if r.base<=0x50000<r.base+r.size)
+        r=regions[index]
+        if changed=='permissions': regions[index]=replace(r,permissions='rw')
+        elif changed=='base': regions[index]=replace(r,base=r.base+0x1000)
+        elif changed=='size': regions[index]=replace(r,size=r.size-0x1000)
+        elif changed=='foreign-region': regions[index]=object()
+        else: object.__setattr__(r,'permissions',False)
+        assert scan(regions,o._range_signature,native.MemoryRegion,('base','size','permissions'))==0
+    finally:
+        o.running=False
+
+
+def test_missing_mapping_comparator_uses_full_python_publication(loop, monkeypatch):
+    o=loop._instruction_observer
+    monkeypatch.setattr(o.validator,'instruction_ranges',None)
+    o.running=True
+    try:
+        o.publish()
+        assert o.state.active==1
+    finally:o.running=False
+
+
+def test_invalid_irq_field_keeps_original_property_read_order(loop, monkeypatch):
+    irq=loop.board.interrupts; calls=[]
+    irq.depth=False
+    def field(name):
+        def get(self):
+            calls.append(name)
+            return self.__dict__[name]
+        return property(get)
+    monkeypatch.setattr(type(irq),'mask',field('mask'),raising=False)
+    monkeypatch.setattr(type(irq),'causes',field('causes'),raising=False)
+    o=loop._instruction_observer;o.running=True
+    try:
+        o.publish()
+        assert o.state.active==0 and calls==['mask','causes']
+    finally:o.running=False

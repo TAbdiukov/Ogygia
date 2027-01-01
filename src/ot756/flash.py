@@ -414,10 +414,10 @@ class NorFlash:
                 document['sectors'] = []
                 # The header ends with the empty sectors array. Reuse the
                 # exact compact JSON of unchanged immutable sector records.
-                stream.write(_compact_json(document)[:-2])
-                stream.write(b','.join(compressed[rec['index']][2] if rec['index'] in compressed
-                                       else _compact_json(rec) for rec in records))
-                stream.write(b']}')
+                payload = b''.join((_compact_json(document)[:-2],
+                    b','.join(compressed[rec['index']][2] if rec['index'] in compressed
+                              else _compact_json(rec) for rec in records), b']}'))
+                stream.write(payload)
                 stream.flush()
                 os.fsync(stream.fileno())
             replace_storage_file(temporary, self.path)

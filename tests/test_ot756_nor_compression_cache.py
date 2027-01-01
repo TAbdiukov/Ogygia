@@ -139,7 +139,7 @@ def test_document_preview_is_pure_and_mutable_sources_never_use_immutable_cache(
     assert f.path.read_bytes()==old and f.sectors[0] is current
 
 
-@pytest.mark.parametrize('stage',('compress','serialise','fsync','replace'))
+@pytest.mark.parametrize('stage',('compress','serialise','write','flush','fsync','replace'))
 def test_failed_persistence_keeps_cache_disk_and_completion_unpublished(
         synthetic_flash,tmp_path,monkeypatch,stage):
     f=synthetic_flash(tmp_path/'failure.nv');commit(f,0);commit(f,1)
@@ -151,6 +151,20 @@ def test_failed_persistence_keeps_cache_disk_and_completion_unpublished(
     with monkeypatch.context() as patch:
         if stage=='compress':patch.setattr(module.zlib,'compress',fail)
         elif stage=='serialise':patch.setattr(module,'_compact_json',fail)
+        elif stage in ('write','flush'):
+            create = module.tempfile.NamedTemporaryFile
+            def broken_stream(*args,**kwargs):
+                stream = create(*args,**kwargs)
+                if stage == 'write':
+                    write = stream.write
+                    def partial(payload):
+                        write(payload[:len(payload)//2])
+                        fail()
+                    stream.write = partial
+                else:
+                    stream.flush = fail
+                return stream
+            patch.setattr(module.tempfile,'NamedTemporaryFile',broken_stream)
         else:patch.setattr(module.os,stage,fail)
         with pytest.raises(zlib.error if stage=='compress' else Trap):
             f.advance(PROGRAM_TICKS)

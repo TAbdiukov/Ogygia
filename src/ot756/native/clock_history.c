@@ -198,6 +198,45 @@ static int scalar_keys(PyObject *keys, const char **names, int count) {
     return 1;
 }
 
+/* Called only after Python pins the region accessors. Inspect every current
+ * region and permission value; reuse the range buffer only on exact equality.
+ * This is a fresh comparison, never a cached mapping authorization. */
+API int ot756_instruction_ranges_match(PyObject *regions, PyObject *signature,
+        PyObject *region_type, PyObject *keys) {
+    static const char *names[] = {"base","size","permissions"};
+    Py_ssize_t i, count;
+    if (!PyList_CheckExact(regions) || !PyTuple_CheckExact(signature)
+            || !PyType_CheckExact(region_type) || !scalar_keys(keys,names,3)) return 0;
+    count = PyList_Size(regions);
+    if (count > 128 || count != PyTuple_Size(signature)) return 0;
+    for (i = 0; i < count; ++i) {
+        PyObject *region = PyList_GetItem(regions,i), *row = PyTuple_GetItem(signature,i);
+        PyObject *fields, *key, *value, *perms, *old_perms;
+        Py_ssize_t pos = 0;
+        u64 base, size, old_base, old_size;
+        int valid = 1;
+        if (!Py_IS_TYPE(region,(PyTypeObject *)region_type)
+                || !PyTuple_CheckExact(row) || PyTuple_Size(row) != 3
+                || !number(PyTuple_GetItem(row,0),&old_base)
+                || !number(PyTuple_GetItem(row,1),&old_size)) return 0;
+        fields = PyObject_GenericGetDict(region,NULL);
+        if (!fields || !PyDict_CheckExact(fields)) { Py_XDECREF(fields); if (PyErr_Occurred()) PyErr_Clear(); return 0; }
+        while (PyDict_Next(fields,&pos,&key,&value))
+            if (!PyUnicode_CheckExact(key)) { valid = 0; break; }
+        perms = PyDict_GetItem(fields,PyTuple_GetItem(keys,2));
+        old_perms = PyTuple_GetItem(row,2);
+        if (!valid || !number(PyDict_GetItem(fields,PyTuple_GetItem(keys,0)),&base)
+                || !number(PyDict_GetItem(fields,PyTuple_GetItem(keys,1)),&size)
+                || base != old_base || size != old_size || !perms
+                || !PyUnicode_CheckExact(perms) || !PyUnicode_CheckExact(old_perms)
+                || PyUnicode_Compare(perms,old_perms) != 0) valid = 0;
+        Py_DECREF(fields);
+        if (PyErr_Occurred()) { PyErr_Clear(); valid = 0; }
+        if (!valid) return 0;
+    }
+    return 1;
+}
+
 /* Source0 scalar geometry: no current or expired guest stack is read. */
 static int scalar_irq_geometry(PyObject *record, PyObject *handler_key, PyObject *depth_key,
                                u64 *handler, u64 *depth) {
@@ -434,6 +473,101 @@ API int ot756_queued_history_validate(PyObject *history, PyObject *context, PyOb
  */
 typedef PyObject *(*type_dict_reader)(PyTypeObject *);
 
+typedef struct shape_binding { PyObject *key, *value; } shape_binding;
+typedef struct shape_class {
+    PyObject *type;
+    Py_ssize_t count;
+    shape_binding *bindings;
+} shape_class;
+typedef struct shape_program {
+    PyObject *source;
+    Py_ssize_t count;
+    shape_class *classes;
+} shape_program;
+
+API void ot756_class_shapes_release(void *pointer) {
+    shape_program *p = (shape_program *)pointer;
+    Py_ssize_t i;
+    if (!p) return;
+    for (i = 0; i < p->count; ++i) PyMem_Free(p->classes[i].bindings);
+    PyMem_Free(p->classes);
+    Py_XDECREF(p->source);
+    PyMem_Free(p);
+}
+
+/* Parse immutable EXPECTED grammar once. Strong ownership of its exact tuples
+ * keeps every borrowed key/value alive. No live namespace or matching result
+ * is stored here; all actual namespaces are still read afresh on every call. */
+API void *ot756_class_shapes_prepare(PyObject *source) {
+    shape_program *p;
+    Py_ssize_t i, total = 0, count;
+    if (!PyTuple_CheckExact(source)) return NULL;
+    count = PyTuple_Size(source);
+    if (count < 1 || count > 128) return NULL;
+    p = (shape_program *)PyMem_Calloc(1,sizeof(*p));
+    if (!p) return NULL;
+    p->classes = (shape_class *)PyMem_Calloc(count,sizeof(shape_class));
+    if (!p->classes) { PyMem_Free(p); return NULL; }
+    p->count = count;
+    p->source = source; Py_INCREF(source);
+    for (i = 0; i < count; ++i) {
+        PyObject *row = PyTuple_GetItem(source,i), *shape;
+        Py_ssize_t j, length;
+        if (!PyTuple_CheckExact(row) || PyTuple_Size(row) != 2) goto decline;
+        p->classes[i].type = PyTuple_GetItem(row,0);
+        shape = PyTuple_GetItem(row,1);
+        if (!PyType_CheckExact(p->classes[i].type) || !PyTuple_CheckExact(shape)) goto decline;
+        length = PyTuple_Size(shape);
+        if (length > 4096 || total+length > 65536) goto decline;
+        total += length;
+        if (length) {
+            p->classes[i].bindings = (shape_binding *)PyMem_Calloc(length,sizeof(shape_binding));
+            if (!p->classes[i].bindings) goto decline;
+        }
+        p->classes[i].count = length;
+        for (j = 0; j < length; ++j) {
+            PyObject *binding = PyTuple_GetItem(shape,j);
+            if (!PyTuple_CheckExact(binding) || PyTuple_Size(binding) != 2
+                    || !PyUnicode_CheckExact(PyTuple_GetItem(binding,0))) goto decline;
+            p->classes[i].bindings[j].key = PyTuple_GetItem(binding,0);
+            p->classes[i].bindings[j].value = PyTuple_GetItem(binding,1);
+        }
+    }
+    return p;
+decline:
+    ot756_class_shapes_release(p);
+    if (PyErr_Occurred()) PyErr_Clear();
+    return NULL;
+}
+
+API int ot756_class_shapes_prepared_match(void *pointer, type_dict_reader get_dict) {
+    shape_program *p = (shape_program *)pointer;
+    Py_ssize_t i;
+    if (!p || !get_dict) return 0;
+    for (i = 0; i < p->count; ++i) {
+        shape_class *row = p->classes+i;
+        PyObject *current, *key, *value;
+        Py_ssize_t pos = 0, j = 0;
+        int match = 1;
+        if (!PyType_CheckExact(row->type)) return 0;
+        current = get_dict((PyTypeObject *)row->type);
+        if (!current || !PyDict_CheckExact(current) || PyDict_Size(current) != row->count) {
+            Py_XDECREF(current);
+            if (PyErr_Occurred()) PyErr_Clear();
+            return 0;
+        }
+        while (PyDict_Next(current,&pos,&key,&value)) {
+            if (j >= row->count || key != row->bindings[j].key || value != row->bindings[j].value) {
+                match = 0; break;
+            }
+            ++j;
+        }
+        Py_DECREF(current);
+        if (!match || j != row->count) return 0;
+    }
+    return 1;
+}
+
 API int ot756_class_shapes_match(PyObject *classes, type_dict_reader get_dict) {
     Py_ssize_t i, count;
     if (!get_dict || !PyTuple_CheckExact(classes)) return 0;
@@ -498,14 +632,15 @@ static int mro_matches(PyObject *type, PyObject *expected, PyObject *name) {
  * Check all live owner dictionaries in the same GIL-held call. A noncanonical
  * object or namespace declines to the original Python checks.
  */
-API int ot756_ft17_owners_match(PyObject *machine, PyObject *view, PyObject *classes,
-        PyObject *instances, PyObject *mro_name, type_dict_reader get_dict) {
+static int ft17_owners_match(PyObject *machine, PyObject *view, PyObject *classes,
+        void *prepared, PyObject *instances, PyObject *mro_name, type_dict_reader get_dict) {
     PyObject *dictionaries[16] = {0};
     Py_ssize_t i, count;
     int match = 0;
     if (!PyTuple_CheckExact(instances) || !text(mro_name, "__mro__")) return 0;
     count = PyTuple_Size(instances);
-    if (count < 1 || count > 16 || !ot756_class_shapes_match(classes, get_dict)) return 0;
+    if (count < 1 || count > 16 || !(prepared ? ot756_class_shapes_prepared_match(prepared,get_dict)
+            : ot756_class_shapes_match(classes,get_dict))) return 0;
     for (i = 0; i < count; ++i) {
         PyObject *row = PyTuple_GetItem(instances, i), *owner, *field, *type, *methods;
         PyObject *selector, *key, *value;
@@ -548,6 +683,17 @@ done:
     for (i = 0; i < count; ++i) Py_XDECREF(dictionaries[i]);
     if (PyErr_Occurred()) PyErr_Clear();
     return match;
+}
+
+API int ot756_ft17_owners_match(PyObject *machine, PyObject *view, PyObject *classes,
+        PyObject *instances, PyObject *mro_name, type_dict_reader get_dict) {
+    return ft17_owners_match(machine,view,classes,NULL,instances,mro_name,get_dict);
+}
+
+API int ot756_ft17_owners_prepared_match(PyObject *machine, PyObject *view, void *prepared,
+        PyObject *instances, PyObject *mro_name, type_dict_reader get_dict) {
+    if (!prepared) return 0;
+    return ft17_owners_match(machine,view,NULL,prepared,instances,mro_name,get_dict);
 }
 
 API int ot756_clock_history_validate(PyObject *rows, PyObject *regions,
