@@ -84,6 +84,10 @@ foreground view and epoch. Identified views have readable aliases: **Home
 | F9 | Insert or eject the local test SIM and reboot |
 | F2 / F3 / F4 | Save / next slot / load |
 
+Held keys start blue. A green highlight with a check mark means the native
+key router received the press, so you can release without waiting for the next
+LCD frame. Releasing clears the highlight. [Registered-key feedback](key-feedback.md)
+
 The **Phone** numpad arrangement maps PC Numpad7 to digit 1. **Original**
 follows PC digit labels. Physical keys follow the native scanner and UI
 callbacks. Hold F11 for normal shutdown. A short End contact follows a

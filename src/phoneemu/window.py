@@ -2510,6 +2510,11 @@ class SharedPhoneWindow:
         """Adapters may draw a printed symbol without changing key identity."""
         return self._keypad_font.render(label, True, (242, 244, 248))
 
+    def _draw_key_button(self, rect, key, held):
+        """Adapters may distinguish native acknowledgement from a host press."""
+        color = (64, 129, 145) if held else (58, 67, 80)
+        self.pg.draw.rect(self.screen, color, rect, border_radius=5)
+
     def present(self):
         if self.closed:
             return
@@ -2579,8 +2584,7 @@ class SharedPhoneWindow:
         if self.mouse_key:
             held.add(self.mouse_key[0])
         for rect, key, label in self.buttons:
-            color = (64, 129, 145) if self._screen_key_code(key) in held else (58, 67, 80)
-            pg.draw.rect(self.screen, color, rect, border_radius=5)
+            self._draw_key_button(rect, key, self._screen_key_code(key) in held)
             text = self._render_key_label(key, label)
             self.screen.blit(text, text.get_rect(center=rect.center))
         self._draw_footer()

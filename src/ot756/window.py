@@ -20,6 +20,7 @@ from .file_transfer import DOCUMENT_FORMATS, DOCUMENT_IMPORT_DEFAULT
 from .input import KEY_LOGICAL_CODES, OT756HostKeyMap
 from .text_input import NativeTextInput
 from .native_errors import NativeErrorObserver
+from .key_feedback import NativeKeyFeedback
 from .window_gauges import gauge_line
 
 
@@ -61,6 +62,8 @@ FILE_TYPES = (
     *PHONE_FILE_TYPES[1:],
     ('HTML documents (beta)', DOCUMENT_FILE_PATTERN),
 )
+REGISTERED_KEY_FILL = (42, 117, 68)
+REGISTERED_KEY_BORDER = (126, 238, 157)
 
 
 def validate_scale(value):
@@ -145,6 +148,8 @@ class OT756Window(SharedPhoneWindow):
         self._view = _WindowDisplay(machine, scale)
         self.text_input = None
         self.native_errors = None
+        self.key_feedback = None
+        self._registered_keys = frozenset()
         self._input_cancelled_during_poll = False
         self._gauges_epoch = None
         self._gauges_next_sample = 0.0
@@ -161,6 +166,7 @@ class OT756Window(SharedPhoneWindow):
             self.text_input = NativeTextInput(machine)
             self.text_input.set_enabled(self.allow_any)
             self.native_errors = NativeErrorObserver(machine)
+            self.key_feedback = NativeKeyFeedback(machine)
         except pygame.error as error:
             pygame.display.quit()
             raise OSError(f'OT756 display initialization failed: {error}') from error
@@ -184,6 +190,8 @@ class OT756Window(SharedPhoneWindow):
                 owners.discard(owner)
             if was_down != bool(owners):
                 self.machine.board.keypad.set_host_key(name, bool(owners))
+                if self.key_feedback is not None:
+                    self.key_feedback.set_held(code, bool(owners))
             if not owners:
                 self._owners.pop(name, None)
 
@@ -192,6 +200,8 @@ class OT756Window(SharedPhoneWindow):
         # as state actions. No queued host text survives those boundaries.
         if self.text_input is not None:
             self.text_input.cancel_pending()
+        if self.key_feedback is not None:
+            self.key_feedback.clear()
         self._input_cancelled_during_poll = True
         self._discard_host_text()
         return super()._release_all()
@@ -241,10 +251,22 @@ class OT756Window(SharedPhoneWindow):
         return result
 
     def _release_contacts(self):
+        if self.key_feedback is not None:
+            self.key_feedback.clear()
         for name in tuple(self._owners):
             self.machine.board.keypad.set_host_key(name, False)
             self._owners.pop(name)
         self.machine.board.keypad.release_host_contacts()
+
+    def _draw_key_button(self, rect, key, held):
+        if not held or self._screen_key_code(key) not in self._registered_keys:
+            return super()._draw_key_button(rect, key, held)
+        pg = self.pg
+        pg.draw.rect(self.screen, REGISTERED_KEY_FILL, rect, border_radius=5)
+        pg.draw.rect(self.screen, REGISTERED_KEY_BORDER, rect, 2, border_radius=5)
+        x, y = rect.right-12, rect.top+5
+        pg.draw.lines(self.screen, REGISTERED_KEY_BORDER, False,
+                      ((x-3, y+2), (x, y+5), (x+5, y-1)), 2)
 
     def _render_key_label(self, key, label):
         if key == 'alternate_phone':
@@ -340,12 +362,15 @@ class OT756Window(SharedPhoneWindow):
         replacement = NativeTextInput(machine)
         replacement.set_enabled(self.allow_any)
         errors = NativeErrorObserver(machine)
+        feedback = NativeKeyFeedback(machine)
         cleanup_error = None
         actions = [self.release_state_inputs]
         if self.text_input is not None:
             actions.append(lambda: self.text_input.close(disposing=True))
         if self.native_errors is not None:
             actions.append(self.native_errors.close)
+        if self.key_feedback is not None:
+            actions.append(self.key_feedback.close)
         for cleanup in actions:
             try:
                 cleanup()
@@ -356,6 +381,8 @@ class OT756Window(SharedPhoneWindow):
         self._gauges_next_sample = 0.0
         self.text_input = replacement
         self.native_errors = errors
+        self.key_feedback = feedback
+        self._registered_keys = frozenset()
         self._owners.clear()
         self._action = None
         self._view = _WindowDisplay(machine, self.scale_mode)
@@ -368,6 +395,10 @@ class OT756Window(SharedPhoneWindow):
             raise cleanup_error
 
     def present(self):
+        registered = frozenset(self.key_feedback.registered) if self.key_feedback is not None else frozenset()
+        if registered != self._registered_keys:
+            self._registered_keys = registered
+            self.dirty = True
         epoch = getattr(self.machine, 'quanta', None)
         if epoch != self._gauges_epoch:
             now = monotonic()
@@ -389,6 +420,8 @@ class OT756Window(SharedPhoneWindow):
                     if self.native_errors is not None:
                         self.native_errors.close()
                 finally:
+                    if self.key_feedback is not None:
+                        self.key_feedback.close()
                     try:
                         super().close()
                     finally:

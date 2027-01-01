@@ -60,6 +60,10 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Alcatel OT-756
 
+- **Registered-key feedback.** A held key turns green with a check mark once
+  the native key router receives it. The highlight updates before the next LCD
+  frame and clears on release, making slow screen updates easier to use.
+  [Key feedback and validation](../devices/alcatel-ot756/key-feedback.md)
 - **Post-Home storage.** The window and console announce an expected 20,000
   quanta, extending by 40,000 to 60,000 if needed. Current and expected totals
   include the work counter at Home. Reporting continues past either estimate
