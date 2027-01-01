@@ -9,6 +9,7 @@ from copy import deepcopy
 
 from phoneemu.errors import Trap
 from .time_grid import frames_since
+from .scalar_checks import u16_tuple
 
 POLICY='ot756-general-mailbox-transport-v4'
 HEADER,WINDOW,CONTROL,MAX_WORDS=0x06003800,0x06003804,0x06004000,127
@@ -455,7 +456,7 @@ class DspMailbox(KnownA8Receive):
         if (set(vars(self))!=fields or type(self.phase) is not str
                 or self.phase not in ('idle','staging','staged','readback','header','published')
                 or type(self.bank) is not tuple or len(self.bank)!=MAX_WORDS
-                or any(type(v) is not int or not 0<=v<=0xFFFF for v in self.bank)
+                or not u16_tuple(self.bank)
                 or type(self.staged) is not dict or any(type(k) is not int or not 0<=k<MAX_WORDS
                     or type(v) is not int or not 0<=v<=0xFFFF for k,v in self.staged.items())
                 or not natural(self.published) or not natural(self.legacy_published,min(self.published,32))
@@ -487,7 +488,7 @@ class DspMailbox(KnownA8Receive):
             legacy=publication<=self.legacy_published
             keys=HISTORY_KEYS if legacy else HISTORY_KEYS|{'format','publication'}
             if (type(r) is not dict or set(r)!=keys or type(r['packet']) is not tuple
-                    or not 1<=len(r['packet'])<=MAX_WORDS or any(type(v) is not int or not 0<=v<=0xFFFF for v in r['packet'])
+                    or not 1<=len(r['packet'])<=MAX_WORDS or not u16_tuple(r['packet'])
                     or r['kind'] not in ('bus','queued25','deadline18','mailbox-tx','mailbox-rx')
                     or any(not natural(r[k]) for k in HISTORY_KEYS-{'kind','packet'})
                     or r['header']>0xFFFF or r['header']>>8!=len(r['packet']) or r['sequence']!=((r['header']&255)+1)&255

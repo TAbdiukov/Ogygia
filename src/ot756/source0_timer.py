@@ -871,9 +871,11 @@ class Source0TimerIRQ:
             if (expected is not None and (r['sp'],r['lr']) != expected
                     or expected is None and (r['lr'],r['sp']) not in ((lr,self._frame_sp(sp,frame_owner)) for lr,sp in STAMP_ORIGINS.values())):
                 self._fail('read receipt has a foreign native frame/caller')
-        prior = None; by_kind={}
+        from .irq_history import source0_accepts
+        scanned = source0_accepts(self)
+        prior = None; by_kind={r['kind']:r['generation'] for r in self.history} if scanned else {}
         keys = HISTORY_FIELDS
-        for r in self.history:
+        for r in (() if scanned else self.history):
             clock = self.machine.board.frame_clock; arm = clock.arm
             expected_keys = keys | GEOMETRY_FIELDS if type(r) is dict and GEOMETRY_FIELDS.intersection(r) else keys
             if (type(r) is not dict or set(r)!=expected_keys or r.get('kind') not in KINDS

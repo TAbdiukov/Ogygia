@@ -1,6 +1,16 @@
 """Pure scalar checks shared only by model-owned validation code."""
 
 
+def u16_tuple(words):
+    """Fresh exact tuple/word scan; unsupported companions retain Python."""
+    from .clock_history import get_validator
+    validator = get_validator()
+    scan = getattr(validator, 'u16_tuple', None)
+    if scan is not None and scan(words) == 1:
+        return True
+    return type(words) is tuple and all(type(v) is int and 0 <= v <= 0xFFFF for v in words)
+
+
 def nonnegative_integer_fields(record, fields):
     """Check every selected value without conversion, foreign ordering or cache.
 

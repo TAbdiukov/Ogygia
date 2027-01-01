@@ -220,7 +220,14 @@ def test_only_exact_current_board_halfword_write_lease_can_be_shared(mailbox, wh
         with pytest.raises(Trap):
             if which == 'read-owned-lease': machine.board.read(GATE, 2)
             else: machine.board.write(GATE, 2, 0)
-    assert protected(machine) == before and machine.device_transaction is lease
+    # Canonical native leases project a fresh tuple; foreign representations
+    # still preserve their exact scalar types and owner across rejection.
+    actual = machine.device_transaction
+    assert type(actual) is type(lease) and actual[0] is lease[0] and actual[1:] == lease[1:]
+    assert tuple(type(value) for value in actual) == tuple(type(value) for value in lease)
+    if type(lease) is not tuple or any(type(bound) is not int for bound in lease[1:]):
+        assert actual is lease
+    assert protected(machine) == before
 
 
 @pytest.mark.parametrize('point', ('read', 'done'))

@@ -47,6 +47,15 @@ class Validator:
         if self.queued_history is not None:
             self.queued_history.argtypes = [ctypes.py_object]*3
             self.queued_history.restype = ctypes.c_int
+        for name, symbol, arguments in (
+                ('deadline_history', 'ot756_deadline_history_validate', 3),
+                ('source0_history', 'ot756_source0_history_validate', 3),
+                ('u16_tuple', 'ot756_u16_tuple_validate', 1)):
+            scan = getattr(self.native, symbol, None)
+            if scan is not None:
+                scan.argtypes = [ctypes.py_object]*arguments
+                scan.restype = ctypes.c_int
+            setattr(self, name, scan)
         self.class_shapes = self.type_dict_pointer = None
         self.ft17_owners = None
         try:

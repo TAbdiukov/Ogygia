@@ -160,6 +160,65 @@ results are in the [follow-up record](validation.md#native-instruction-and-rende
 Ignored inputs, profiles, timing reports, complete states and test XML are under
 `artifacts/devices/alcatel-ot756/menu-instruction-render-20270101/`.
 
+## Timer and validation follow-up, 1 January 2027
+
+This follow-up compares against `8f6cd07b` using the same frozen slot3 as the
+instruction/rendering follow-up: SHA-256
+`2d36a47ebf20b498962a27fa77032bc5084e6b01b9521e32a7fdb216ccbca1a0`.
+Its captured profile retains `counter32768`, instruction-budget epochs,
+2,000 instructions and four raw ticks per epoch, with Fast NOR and extra heaps
+off. The external firmware retains the guide's `fd8c990a…` identity.
+
+Profiling attributes about 61% of the initial replay's host cost to device
+epoch advancement. Fresh deadline18 retired-history validation is the largest
+timer scalar cost, followed by Source0 history and mailbox word checks. The
+optional companion now scans deadline rows, their embedded programs and
+Source0 retired services under the GIL. Each call rereads every scalar, schema,
+frame-grid bound, nested IRQ geometry and cross-record relation. Mailbox bank
+and published-packet words also use fresh exact unsigned-16-bit tuple scans.
+
+These paths retain no successful-result cache and read no expired guest frames.
+An unavailable or older companion, custom owners/methods/accessors,
+noncanonical types, out-of-range integers or any native decline retain the
+original Python validation and diagnostics. Current hardware, completed
+backing, active/due programs, receipts and independent ACK joins keep their
+existing checks. No instruction budget, virtual timer rate or guest rendering
+work is changed.
+
+The final diagnostic profiles reduce Python calls from 5,199,638 to 4,029,560.
+Device epoch advancement falls from 4.041 to 2.964 profiled seconds; its
+deadline structure checks fall from 1.027 to 0.284, Source0 structure checks
+from 0.553 to 0.179, and mailbox structure checks from 0.575 to 0.471.
+Profiling adds overhead; the following ordinary paired runs establish latency.
+
+Three alternating-order pairs use CPython 3.15.2 with `PYTHON_JIT=1`, no
+profiler and no concurrent test/build. Both arms verify identical, nonmissing
+shared native backend and current clock-companion DLL hashes. Restore,
+initial projection, archive export and hashing are outside the timed interval.
+
+| Pair order | Before wall | After wall | Before CPU | After CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Before, after | 2.853 s | 2.228 s | 2.813 s | 2.203 s |
+| After, before | 3.085 s | 2.587 s | 3.063 s | 2.594 s |
+| Before, after | 3.043 s | 2.535 s | 2.984 s | 2.516 s |
+| Median | 3.043 s | 2.535 s | 2.984 s | 2.516 s |
+
+Median fixed-work wall time falls **16.7%** and process CPU time **15.7%**.
+The first 20,480 new pixels still arrive at epoch 126 after 235,377 instruction
+admissions. Median time to that threshold falls from **1.534 to 1.347 seconds
+(12.2%)**. These measurements compare the paired arms in this session; host
+conditions affect absolute timings across sessions.
+
+All six endpoints advance 400 epochs and 1,600 raw ticks, admit 771,125
+instruction entries and write 20,480 pixels. Native Right press/release routes
+match, including their original 28/40-tick offsets. Complete CPU, adapter and
+model manifests, excluding archive creation time, and all **62 saved blobs**
+match exactly. The independent headless replay also verifies all four menu
+directions. [Validation and package results](validation.md#timer-and-validation-follow-up)
+
+Ignored inputs, profiles, paired endpoint archives, tests and build logs are
+under `artifacts/devices/alcatel-ot756/menu-timer-validation-20270101/`.
+
 ## Home-to-main-menu latency and fast NOR
 
 The provider and settle harnesses use the explicit `--fast-nor` switch.

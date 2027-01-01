@@ -181,6 +181,159 @@ static int queued_geometry(PyObject *record, PyObject *key, u64 sp, u64 *depth) 
     return sp >= 0x3BEFC+0x48 && sp+0x10+(*depth-1)*0x34 <= 0x3C2FC-4;
 }
 
+API int ot756_u16_tuple_validate(PyObject *words) {
+    Py_ssize_t i, count;
+    u64 value;
+    if (!PyTuple_CheckExact(words)) return 0;
+    count = PyTuple_Size(words);
+    for (i = 0; i < count; ++i)
+        if (!number(PyTuple_GetItem(words, i), &value) || value > 0xFFFF) return 0;
+    return 1;
+}
+
+static int scalar_keys(PyObject *keys, const char **names, int count) {
+    int i;
+    if (!PyTuple_CheckExact(keys) || PyTuple_Size(keys) != count) return 0;
+    for (i = 0; i < count; ++i) if (!text(PyTuple_GetItem(keys, i), names[i])) return 0;
+    return 1;
+}
+
+/* Source0 scalar geometry: no current or expired guest stack is read. */
+static int scalar_irq_geometry(PyObject *record, PyObject *handler_key, PyObject *depth_key,
+                               u64 *handler, u64 *depth) {
+    PyObject *h = PyDict_GetItem(record, handler_key), *d = PyDict_GetItem(record, depth_key);
+    if (!h && !d) { *handler = *depth = 0; return 1; }
+    if (!number(h, handler) || !number(d, depth) || *depth < 2 || *depth > 255
+            || *handler >= (1ULL << 48) || (*handler&3)) return 0;
+    return *handler >= 0x3BEFC+0x48 && *handler+0x10+(*depth-1)*0x34 <= 0x3C2FC-4;
+}
+
+static int deadline_geometry(PyObject *record, PyObject *other, int source1, u64 sp,
+                             u64 *handler, u64 *depth) {
+    PyObject *hkey = PyTuple_GetItem(other, 2), *dkey = PyTuple_GetItem(other, 3);
+    if (source1) {
+        PyObject *d = PyDict_GetItem(record, dkey);
+        if (PyDict_GetItem(record, hkey)) return 0;
+        *handler = 0;
+        if (!d) { *depth = 0; return sp == 0x3C2C8; }
+        if (!number(d, depth) || *depth < 2 || *depth > 255 || (sp&3)) return 0;
+        sp += 0x20;
+        return sp >= 0x3BEFC+0x48 && sp+0x10+(*depth-1)*0x34 <= 0x3C2FC-4;
+    }
+    if (!scalar_irq_geometry(record, hkey, dkey, handler, depth)) return 0;
+    return sp == (*depth ? *handler-0x38 : 0x3C2B0);
+}
+
+/* Complete fresh deadline18 retired rows, embedded programs and ordering.
+ * Each noncanonical/invalid input declines to the original Python loop. */
+API int ot756_deadline_history_validate(PyObject *history, PyObject *context, PyObject *keys) {
+    static const char *rn[] = {"sequence", "generation", "tcb", "sp", "first_ticks", "first_epoch",
+        "retired_ticks", "retired_epoch", "low", "high", "gate"};
+    static const char *pn[] = {"generation", "loaded", "absolute_fn", "native_frame", "decrement", "kind",
+        "commit_frame", "commit_ticks", "commit_epoch", "due_frame", "due_ticks", "arm_ticks", "arm_epoch",
+        "node", "index", "tcb", "sp", "source1_generation"};
+    static const char *on[] = {"origin", "program", "handler_sp", "irq_depth"};
+    enum { R_SEQ,R_GEN,R_TCB,R_SP,R_FIRST,R_FIRST_EPOCH,R_LAST,R_LAST_EPOCH,R_LOW,R_HIGH,R_GATE,R_COUNT };
+    enum { P_GEN,P_LOAD,P_ABS,P_NATIVE,P_DEC,P_KIND,P_FRAME,P_TICKS,P_EPOCH,P_DUE_FRAME,P_DUE_TICKS,
+        P_ARM_TICKS,P_ARM_EPOCH,P_NODE,P_INDEX,P_TCB,P_SP,P_SOURCE1,P_COUNT };
+    enum { C_WRITES,C_GEN,C_TICKS,C_EPOCH,C_ARM_TICKS,C_ARM_EPOCH,C_NUM,C_DEN,C_COUNT };
+    u64 c[C_COUNT], r[R_COUNT], p[P_COUNT], sequence, prev_ticks = 0, prev_epoch = 0;
+    PyObject *rk, *pk, *other;
+    Py_ssize_t i, count;
+    if (!PyTuple_CheckExact(history) || !tuple_numbers(context, C_COUNT, c)
+            || !PyTuple_CheckExact(keys) || PyTuple_Size(keys) != 3) return 0;
+    rk = PyTuple_GetItem(keys,0); pk = PyTuple_GetItem(keys,1); other = PyTuple_GetItem(keys,2);
+    if (!scalar_keys(rk,rn,R_COUNT) || !scalar_keys(pk,pn,P_COUNT) || !scalar_keys(other,on,4)) return 0;
+    for (i = 0; i < C_COUNT; ++i) if (c[i] >= (1ULL<<48)) return 0;
+    if (!((c[C_NUM] == 49152 && c[C_DEN] == 325) || (c[C_NUM] == 1024 && c[C_DEN] == 1))) return 0;
+    count = PyTuple_Size(history);
+    if (count < 1 || count > 32 || c[C_WRITES] < (u64)count) return 0;
+    sequence = c[C_WRITES]-(u64)count+1;
+    for (i = 0; i < count; ++i, ++sequence) {
+        PyObject *row = PyTuple_GetItem(history,i), *program;
+        u64 rh, rd, ph, pd, offset, distance;
+        int source1;
+        if (!queued_numbers(row,rk,R_COUNT,r) || r[R_GATE] > 1
+                || !deadline_geometry(row,other,(int)r[R_GATE],r[R_SP],&rh,&rd)) return 0;
+        program = PyDict_GetItem(row,PyTuple_GetItem(other,1));
+        if (PyDict_Size(row) != R_COUNT+(program != 0)+(rd != 0)+(rh != 0)
+                || r[R_SEQ] != sequence || r[R_LOW] > 0xFFFF || r[R_HIGH] > 0xFFFF
+                || !r[R_GEN] || r[R_GEN] > c[C_GEN]
+                || r[R_TCB] < 0x1A3C || r[R_TCB] >= 0x26BC || (r[R_TCB]-0x1A3C)%0x40
+                || r[R_FIRST] < c[C_ARM_TICKS] || r[R_FIRST] > r[R_LAST] || r[R_LAST] > c[C_TICKS]
+                || r[R_FIRST_EPOCH] < c[C_ARM_EPOCH] || r[R_FIRST_EPOCH] > r[R_LAST_EPOCH] || r[R_LAST_EPOCH] > c[C_EPOCH]
+                || !r[R_FIRST_EPOCH] || r[R_FIRST_EPOCH] > r[R_FIRST] || r[R_LAST_EPOCH] > r[R_LAST]
+                || r[R_GEN] > (r[R_FIRST]-c[C_ARM_TICKS])*c[C_DEN]/c[C_NUM]
+                || (i && (r[R_FIRST] < prev_ticks || r[R_FIRST_EPOCH] < prev_epoch))) return 0;
+        if (program) {
+            if (!queued_numbers(program,pk,P_COUNT,p)) return 0;
+            source1 = text(PyDict_GetItem(program,PyTuple_GetItem(other,0)),"source1");
+            if (!source1 && !text(PyDict_GetItem(program,PyTuple_GetItem(other,0)),"source0")) return 0;
+            if (!deadline_geometry(program,other,source1,p[P_SP],&ph,&pd)
+                    || PyDict_Size(program) != P_COUNT+1+(pd != 0)+(ph != 0)
+                    || !p[P_GEN] || p[P_GEN] > c[C_WRITES] || p[P_LOAD] > 0x3FFFF
+                    || p[P_ABS] >= 0x297000 || p[P_NATIVE] >= 0x297000
+                    || p[P_KIND] > 1 || p[P_DEC] > 1 || (!source1 && p[P_DEC] != 1)) return 0;
+            offset = (p[P_ABS]+0x297000-p[P_NATIVE])%0x297000;
+            distance = (p[P_ABS]+0x297000-p[P_FRAME]%0x297000)%0x297000;
+            if (offset != p[P_LOAD]+p[P_DEC] || distance > 0x3FFFF || p[P_DUE_FRAME] != p[P_FRAME]+distance
+                    || p[P_ARM_TICKS] != c[C_ARM_TICKS] || p[P_ARM_EPOCH] != c[C_ARM_EPOCH]
+                    || p[P_TICKS] < p[P_ARM_TICKS] || p[P_TICKS] > c[C_TICKS]
+                    || p[P_EPOCH] < p[P_ARM_EPOCH] || p[P_EPOCH] > c[C_EPOCH] || !p[P_EPOCH] || p[P_EPOCH] > p[P_TICKS]
+                    || p[P_FRAME] != (p[P_TICKS]-p[P_ARM_TICKS])*c[C_DEN]/c[C_NUM]
+                    || p[P_DUE_TICKS] != p[P_ARM_TICKS]+(p[P_DUE_FRAME]*c[C_NUM]+c[C_DEN]-1)/c[C_DEN]
+                    || !p[P_SOURCE1] || p[P_SOURCE1] > c[C_GEN] || p[P_SOURCE1] > p[P_FRAME]
+                    || p[P_INDEX] >= 0x30 || p[P_NODE] != 0x03167C60+12*p[P_INDEX]
+                    || p[P_TCB] < 0x1A3C || p[P_TCB] >= 0x26BC || (p[P_TCB]-0x1A3C)%0x40
+                    || p[P_GEN] != sequence || p[P_LOAD] != (r[R_LOW]|(r[R_HIGH]<<16)) || r[R_HIGH] > 3
+                    || p[P_TICKS] != r[R_LAST] || p[P_EPOCH] != r[R_LAST_EPOCH]
+                    || p[P_SP] != r[R_SP] || p[P_TCB] != r[R_TCB] || ph != rh || pd != rd) return 0;
+        } else if (r[R_LOW] != 0 || r[R_HIGH] != 0x8000) return 0;
+        prev_ticks = r[R_LAST]; prev_epoch = r[R_LAST_EPOCH];
+    }
+    return 1;
+}
+
+API int ot756_source0_history_validate(PyObject *history, PyObject *context, PyObject *keys) {
+    static const char *names[] = {"deadline_generation","generation","tcb","frame_count","frame_number",
+        "first_ticks","first_epoch","retired_ticks","retired_epoch","status_first","status_final"};
+    static const char *other_names[] = {"kind","handler_sp","irq_depth"};
+    static const char *kinds[] = {"queued25","deadline18","mailbox-tx","mailbox-rx"};
+    static const u64 status[] = {8,4,1,2};
+    enum { DEADLINE,GEN,TCB,FRAME,FN,FIRST,EPOCH,LAST,LAST_EPOCH,STATUS,FINAL,COUNT };
+    u64 c[10], r[COUNT], by_kind[4] = {0,0,0,0}, prev_ticks = 0, prev_epoch = 0;
+    Py_ssize_t i, count;
+    PyObject *rk, *other;
+    if (!PyTuple_CheckExact(history) || !tuple_numbers(context,10,c)
+            || !PyTuple_CheckExact(keys) || PyTuple_Size(keys) != 2) return 0;
+    rk = PyTuple_GetItem(keys,0); other = PyTuple_GetItem(keys,1);
+    if (!scalar_keys(rk,names,COUNT) || !scalar_keys(other,other_names,3)) return 0;
+    for (i = 0; i < 10; ++i) if (c[i] >= (1ULL<<48)) return 0;
+    if (!((c[8] == 49152 && c[9] == 325) || (c[8] == 1024 && c[9] == 1))) return 0;
+    count = PyTuple_Size(history);
+    if (count < 1 || count > 32) return 0;
+    for (i = 0; i < count; ++i) {
+        PyObject *row = PyTuple_GetItem(history,i);
+        u64 h, d;
+        int kind;
+        if (!queued_numbers(row,rk,COUNT,r)) return 0;
+        for (kind = 0; kind < 4; ++kind)
+            if (text(PyDict_GetItem(row,PyTuple_GetItem(other,0)),kinds[kind])) break;
+        if (kind == 4 || !scalar_irq_geometry(row,PyTuple_GetItem(other,1),PyTuple_GetItem(other,2),&h,&d)
+                || PyDict_Size(row) != COUNT+1+2*(d != 0)
+                || !r[GEN] || r[GEN] > c[kind] || r[DEADLINE] != (kind == 1 ? r[GEN] : 0)
+                || r[TCB] < 0x1A3C || r[TCB] >= 0x26BC || (r[TCB]-0x1A3C)%0x40
+                || r[FN] != r[FRAME]%0x297000 || r[STATUS] != status[kind] || r[FINAL] != 0x8000
+                || !r[FIRST] || r[FIRST] > r[LAST] || r[LAST] > c[4]
+                || !r[EPOCH] || r[EPOCH] > r[LAST_EPOCH] || r[LAST_EPOCH] > c[5]
+                || (kind != 3 && (r[FIRST] == r[LAST] || r[EPOCH] == r[LAST_EPOCH]))
+                || r[FIRST] < c[6] || r[FRAME] != (r[FIRST]-c[6])*c[9]/c[8] || r[FRAME] > c[7]
+                || (i && (r[GEN] <= by_kind[kind] || r[FIRST] < prev_ticks || r[EPOCH] < prev_epoch))) return 0;
+        prev_ticks = r[LAST]; prev_epoch = r[LAST_EPOCH]; by_kind[kind] = r[GEN];
+    }
+    return 1;
+}
+
 API int ot756_queued_history_validate(PyObject *history, PyObject *context, PyObject *keys) {
     static const char *record_keys[] = {"sequence", "write_sequence", "generation", "tcb", "sp",
         "first_ticks", "first_epoch", "retired_ticks", "retired_epoch", "low", "high"};

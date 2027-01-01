@@ -160,7 +160,14 @@ def test_foreign_or_malformed_bus_lease_is_preserved(deadline, lease_kind):
              'float': (machine.board, float(LOW), LOW+2)}[lease_kind]
     machine.device_transaction = lease; before = protected(machine)
     with pytest.raises(Trap): component(machine).write(LOW, 2, 0)
-    assert machine.device_transaction is lease and protected(machine) == before
+    # The native bus transport projects a fresh tuple on each public read.
+    # Preserve the exact owner, scalar types and bounds across rejection.
+    actual = machine.device_transaction
+    assert type(actual) is tuple and actual[0] is lease[0] and actual[1:] == lease[1:]
+    assert tuple(type(value) for value in actual) == tuple(type(value) for value in lease)
+    if any(type(bound) is not int for bound in lease[1:]):
+        assert actual is lease
+    assert protected(machine) == before
 
 
 @pytest.mark.parametrize('changed', ('frame', 'flag'))

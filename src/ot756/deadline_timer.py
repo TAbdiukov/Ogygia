@@ -294,8 +294,10 @@ class DeadlineTimerCounter18:
                 or any(not self._integer(getattr(clock,k,None)) for k in ('generation','frames','last_ticks','last_epoch'))
                 or type(clock.arm) is not dict or any(not self._integer(clock.arm.get(k)) for k in ('ticks','epoch'))):
             self._fail('owned18 grid chronology')
+        from .irq_history import deadline_accepts
         previous=None
-        for sequence,r in enumerate(self.history,self.writes-len(self.history)+1):
+        rows=() if deadline_accepts(self,clock) else self.history
+        for sequence,r in enumerate(rows,self.writes-len(self.history)+1):
             if (type(r) is not dict or r.keys() not in _RECORD_SCHEMAS
                     or not nonnegative_integer_fields(r,_RECORD_INTEGERS) or r['sequence']!=sequence
                     or not 0<=r['low']<=0xFFFF or not 0<=r['high']<=0xFFFF

@@ -80,6 +80,46 @@ runtime self-tests passing. The user save slots and phone storage are retained.
 Ignored inputs, states, profiles, XML and build logs are under
 `artifacts/devices/alcatel-ot756/menu-instruction-render-20270101/`.
 
+## Timer and validation follow-up
+
+The [timer follow-up](performance.md#timer-and-validation-follow-up-1-january-2027)
+uses the same frozen `2d36a47e…` slot3 and its explicit Fast NOR off profile.
+The new differential selection passes **84 cases**, including both frame
+grids, each retired-record/program scalar, full journal ordering, mixed flat
+and nested geometry, original mailbox TX/RX retirements, arbitrary-integer
+fallback, unavailable helpers, invalid-grid diagnostic order and custom
+methods/accessors. Enabled and
+disabled native paths preserve the original Python diagnostics and protected
+state. A separate boundary probe compares **560** scalar mutations against
+the original Python path, with identical outcomes.
+
+The headless saved-menu replay passes all four directions: original press and
+release delivery, continued main-menu ownership and changed LCD output. A
+separate diagnostic replay accepts all **868 deadline**, **449 Source0** and
+**7,619 word scans**, with no declines; these counts include restore/export
+validation and are not independent timing measurements.
+
+Completed selections and corrected reruns establish **1,390 distinct passing
+checks**, with no unresolved failures or skips. The broad retained selection
+initially reports 1,266 passes and six failures. Those six, plus two deadline
+lease cases found in the initial focused run, also fail on unchanged
+`8f6cd07b`: their assertions require Python tuple identity from a native bus
+transport that projects a fresh tuple. The corrected assertions preserve the
+exact device owner, scalar types and bounds, protected state and opaque
+foreign-object identity. All 11 affected lease cases pass their final rerun.
+The first focused run also exposes an inconsistent corrected-grid test input;
+converting its clock-frame bound repairs that fixture. Initial failures,
+baseline reproductions and completed reruns remain separate artifacts.
+
+The six alternating slot3 endpoints have equal complete manifests and all
+62 blob contents. The full-device suite was not run for this batch.
+
+The release package is rebuilt and installed, with staged and installed
+runtime self-tests passing and all three optional scanner exports present.
+The installed source slot3 retains its frozen SHA-256. Inputs, captures,
+complete states, test XML, boundary results and build logs remain ignored
+under `artifacts/devices/alcatel-ot756/menu-timer-validation-20270101/`.
+
 ## Verified coverage
 
 | Area | Representative check |

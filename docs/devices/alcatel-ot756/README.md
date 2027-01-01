@@ -7,9 +7,9 @@ applications. The emulator provides documented virtual board inputs and
 services. Some native screens take multiple host seconds to advance.
 [Compatibility status](OT756_STATUS.md) · [Performance evidence](performance.md)
 
-Native instruction observation and LCD data transport reduce saved-menu host
-cost while retaining the original work and timing.
-[Menu navigation measurements](performance.md#native-instruction-and-rendering-follow-up-1-january-2027)
+Native instruction observation, LCD data transport and fresh native timer
+validation reduce saved-menu host cost while retaining the original work and
+timing. [Menu navigation measurements](performance.md#timer-and-validation-follow-up-1-january-2027)
 
 - **Home and input.** Native Home, menus with physical contacts and selected
   returns have firmware-backed results. Optional direct typing uses the

@@ -431,7 +431,11 @@ def test_event_and_restore_validation_reject_a_foreign_live_bus_transaction(cloc
     before = protected(machine)
     with pytest.raises(Trap): component(machine).observe_epoch()
     with pytest.raises(ValueError): component(machine).validate_state()
-    assert protected(machine) == before and machine.device_transaction is transaction
+    # The native bus transport exposes this lease through a fresh tuple.
+    actual = machine.device_transaction
+    assert type(actual) is tuple and actual[0] is transaction[0] and actual[1:] == transaction[1:]
+    assert all(type(value) is int for value in actual[1:])
+    assert protected(machine) == before
 
 
 def test_unretired_host_status_read_cannot_be_restored_to_repeat_the_first_ldrh(clock, tmp_path):
