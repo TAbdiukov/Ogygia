@@ -70,6 +70,12 @@ The separator and browser name are at `0x03ECE253`.
 | Gateway layout | `0x03E5C0A8–0x03E5C0E4` writes record `0x910F` as one address-count byte followed by two six-byte entries. Each entry contains a two-byte big-endian port and four address octets, as decoded at `0x03E668AE–0x03E668C4`. The read offset is `13 × profile + 6 × address + 1` at `0x03E6681A–0x03E66832`. `0x03E5C020–0x03E5C034` writes the separate browser profile record `0x910E` using a `0x1EF`-byte stride. | Confirmed |
 | Factory selections | The selected factory profile, gateway address and port, connection mode, APN and any profile-wide SAR settings remain open. The receiver's 9201 is a fixture choice. No ROM evidence tied 9200 or 9201 to this image's factory profile. | Unknown |
 
+The factory-selection row records this investigation's original boundary.
+The [startup follow-up](wap-startup-validation.md#native-observations) resolves
+the active Profile 1, its bearer flags, homepage and port-9201 gateway values
+through native record reads. APN and broader SAR behavior are outside that
+follow-up's managed settings.
+
 ## Stack layers
 
 | Layer | OT-715 evidence | Label |

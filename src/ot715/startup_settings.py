@@ -12,9 +12,10 @@ from .resources import FLASH_BASE
 BOUNDARY = 0x03DE0D28
 BOOT_CALLER = 0x03DAD699
 READ, WRITE = 0x03C127C6, 0x03C12968
+READ_PART, WRITE_PART = 0x03C127D0, 0x03C12990
 SET_INPUT_FLAG = 0x03DD99A6
 CURRENT_TASK, UI_ENTRY = 0x25D4, 0x03DF07DD
-SCRATCH_SIZE = 16
+SCRATCH_SIZE = 104
 INPUT_MODE_RECORDS = (0x62C5, 0x62C6, 0x62C7)
 ORIGINAL_GAME_KEYS = bytes((15, 13, 11, 17, 14))
 OPTIMIZED_GAME_KEYS = bytes((11, 17, 13, 15, 14))
@@ -38,6 +39,38 @@ SETTING_CAPTIONS = {
              {ORIGINAL_GAME_KEYS: '6 / 4 / 2 / 8 / 5', OPTIMIZED_GAME_KEYS: '2 / 8 / 4 / 6 / 5'}),
 }
 INPUT_MODE_CAPTIONS = {b'\x00\x01\x00': 'PinYin', b'\x01\x00\x00': 'Latin'}
+
+# Native profile slots use 100-byte homepages, 0x1ef-byte bearer records
+# and 13-byte gateway rows. Manage only Profile 1, retaining the other slots.
+FACTORY_HOMEPAGE = b'http://wap.monternet.com'.ljust(100, b'\0')
+WAP_HOMEPAGE = b'http://gtrxac.fi/'.ljust(100, b'\0')
+FACTORY_GATEWAY = bytes.fromhex('02 23f1 0a0000ac 23f1 0a0000ac')
+WAP_GATEWAY = bytes.fromhex('02 23f1 7f000001 23f1 7f000001')
+WAP_SETTINGS = (
+    (0x910A, 0, 'WAP active profile', b'\0', b'\0'),
+    (0x910E, 1, 'WAP Profile 1 GSM bearer', b'\1', b'\0'),
+    (0x910E, 0x13F, 'WAP Profile 1 GPRS bearer', b'\1', b'\1'),
+    (0x9108, 0, 'WAP Profile 1 homepage', FACTORY_HOMEPAGE, WAP_HOMEPAGE),
+    (0x910F, 0, 'WAP Profile 1 gateway', FACTORY_GATEWAY, WAP_GATEWAY),
+)
+
+
+def wap_target(selector, current, original, optimized, restore):
+    if restore:
+        return original
+    if selector == 0x9108:
+        # Keep a user's homepage, replacing only the carrier default or an
+        # empty native narrow/wide URL field. Wide strings start with 0x80.
+        empty = {bytes(100), b'\x80'.ljust(100, b'\0'), b'http://'.ljust(100, b'\0'),
+                 (b'\x80' + 'http://'.encode('utf-16-be')).ljust(100, b'\0'),
+                 (b'\x80' + 'http://wap.monternet.com'.encode('utf-16-be')).ljust(100, b'\0')}
+        return optimized if current == original or current in empty else current
+    if selector == 0x910F:
+        # Configured endpoints remain guest settings. The Internet gateway
+        # chooser independently supplies the actual host UDP destination.
+        if current != original and current[0] and any(current[3:7]):
+            return current
+    return optimized
 
 
 def arm(machine, mode):
@@ -144,3 +177,41 @@ class StartupSettings:
                             previous=current.hex(), value=target.hex())
             # Refresh the flag through the native Input mode menu setter.
             yield SET_INPUT_FLAG, (int(self.original),)
+        yield from self.apply_wap()
+
+    def apply_wap(self):
+        m = self.machine
+        values = []
+        for selector, offset, name, original, optimized in WAP_SETTINGS:
+            status = yield READ_PART, (selector, self.scratch, len(original), offset)
+            if status:
+                raise Trap(f'OT715 startup WAP record {selector:#06x}+{offset:#x} '
+                           f'read returned {status:#x}')
+            current = m.read(self.scratch, len(original))
+            target = wap_target(selector, current, original, optimized, self.original)
+            values.append((selector, offset, name, current, target))
+        for selector, offset, name, current, target in values:
+            previous, value = current, target
+            captions = None
+            if selector == 0x9108:
+                previous, value = current.rstrip(b'\0'), target.rstrip(b'\0')
+                captions = {value: value.decode('ascii', errors='replace'),
+                            previous: previous.decode('ascii', errors='replace')}
+            elif selector == 0x910A:
+                captions = {bytes([i]): f'Profile {i + 1}' for i in range(5)}
+            elif selector == 0x910E:
+                captions = {b'\0': 'Off', b'\1': 'On'}
+            elif selector == 0x910F:
+                captions = {FACTORY_GATEWAY: 'Carrier 10.0.0.172:9201',
+                            WAP_GATEWAY: 'Virtual gateway 127.0.0.1:9201'}
+            with apply_setting('OT715', name, previous, value,
+                               original=self.original, captions=captions) as changed:
+                if not changed:
+                    continue
+                m.write(self.scratch, target)
+                status = yield WRITE_PART, (selector, self.scratch, len(target), offset)
+                if status:
+                    raise Trap(f'OT715 startup WAP record {selector:#06x}+{offset:#x} '
+                               f'write returned {status:#x}')
+                m.trace('host', 'startup_setting_queued', selector=selector, offset=offset,
+                        previous=current.hex(), value=target.hex())

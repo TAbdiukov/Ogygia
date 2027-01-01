@@ -60,6 +60,12 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Alcatel OT-715
 
+- **WAP startup profile.** The Optimization Slider selects Profile 1, chooses
+  GPRS and replaces its empty or carrier homepage and gateway with usable
+  virtual defaults. Custom homepage and gateway values and the other profiles
+  are retained. Existing storage can apply **Optimized defaults every startup**.
+  [Internet setup](../devices/alcatel-ot715/README.md#internet) ·
+  [Native startup and browsing evidence](../devices/alcatel-ot715/wap-startup-validation.md)
 - **LCD command batching.** Reduced Python callbacks for native LCD command
   writes while preserving their order with image data. The measured replay
   did not establish an overall Run Run Run speedup.

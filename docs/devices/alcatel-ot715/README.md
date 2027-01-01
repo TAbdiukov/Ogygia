@@ -15,7 +15,9 @@ validation. Complete handset/game fidelity, cellular service and optical IrDA
 remain outside coverage. Historical stopped boundaries and timings are separated
 in the [evidence catalog](EVIDENCE.md).
 
-WAP browsing is currently unsupported on the OT-715 in Ogygia.
+WAP 1.0 browsing works through a gateway that supplies compiled WML. The
+Optimization Slider prepares a GPRS profile for fresh storage; see
+[Internet setup](#internet).
 
 ## Run and configuration
 
@@ -104,7 +106,8 @@ the four shades on a native firmware frame with the rendered colors.
 **Emulation → Optimizations** selects which native settings to apply at
 startup. The default is **Optimized defaults on first startup only**. The
 optimized profile selects English and Latin input, turns automatic keypad
-lock off, and maps game Up/Down/Left/Right/Action to **2/8/4/6/5**.
+lock off, maps game Up/Down/Left/Right/Action to **2/8/4/6/5**, and prepares
+WAP Profile 1 with GPRS and a usable homepage.
 Games Sound follows the phone's saved setting. Select **Original** in the
 Emulation numpad row for PC keys whose digits match the phone digits.
 
@@ -151,6 +154,16 @@ Identification commands are validated; arbitrary modem services are not. See
 
 ### Internet
 
+For existing storage, select **Emulation → Optimizations → Optimized defaults
+every startup** and apply the reboot. Fresh or reset storage gets these settings
+with the default **Optimized defaults on first startup only**. The preset selects
+Profile 1, chooses GPRS, and replaces its empty or factory homepage with
+`http://gtrxac.fi/`. It replaces the empty or carrier gateway with the virtual
+`127.0.0.1:9201` placeholder. Custom homepage and gateway values and the other
+four profiles are retained. **No action** keeps saved settings; **Original
+firmware defaults every startup** restores the managed factory values.
+[Native profile settings and evidence](wap-startup-validation.md)
+
 **Internet → WAP gateway…** sets the address and UDP port, initially
 `127.0.0.1:9201`. Choose a preset or enter a DNS name or numeric address.
 **Probe** checks for a WSP 1.0 ConnectReply. **Save** remembers
@@ -162,6 +175,18 @@ window. The dashboard edits the same per-model **WAP gateway** as the Internet
 menu. The window records datagrams in `wap-udp-*.jsonl` under the run's output
 directory. The Open ID preset checks the gateway's invitation allowlist before
 probing WSP. [Open ID invitation protocol](../../shared/shared-host-window.md#open-id-wap-invitations)
+
+Choose a public gateway preset under **15pmm01.com**,
+allow remote gateways, save it and enable Internet. From native Home, open
+**Services → WAP → Homepage**. Use the browser's **Enter address** menu to
+visit another site. The host gateway chooser supplies the actual UDP destination;
+the guest's loopback address does not start a local gateway service. The default
+host loopback choice requires a separately running receiver.
+
+The five-site validation used **WAP Lite Gateway** for gtrxac.fi, wap.ad,
+Bs0Dd and UltraATA. For Hutch3G, use the standard **WAP Gateway** preset:
+the phone follows its redirect and loads the page there, while Lite and
+Extra Lite return Bad Gateway. [Site results](wap-startup-validation.md#public-sites)
 
 All three 15pmm01.com WAP presets passed a live gateway probe and loaded
 gtrxac.fi in the native browser with a connection-oriented GPRS profile.

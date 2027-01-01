@@ -29,6 +29,10 @@ The three input-mode records appear together as one change, for example
 | Settings → Input mode | PinYin | Latin |
 | Settings → Keypad lock | Automatic | Manual |
 | Games → Keypad (Up / Down / Left / Right / Action) | 6 / 4 / 2 / 8 / 5 | 2 / 8 / 4 / 6 / 5 |
+| WAP active profile | Profile 1 | Profile 1 |
+| WAP Profile 1 bearer | GPRS/GSM | GPRS only |
+| WAP Profile 1 homepage | `http://wap.monternet.com` | `http://gtrxac.fi/` when empty or still at the factory value |
+| WAP Profile 1 gateway | `10.0.0.172:9201` | Virtual `127.0.0.1:9201` when empty or still at the factory value |
 
 Manual keypad lock prevents automatic locking and keeps the manual lock
 available. Games Sound follows the phone's saved setting. Select **Original** in
@@ -36,12 +40,27 @@ the Emulation numpad row for PC keys whose digits match the phone digits.
 
 ## Native evidence
 
+The WAP preset retains custom homepage and gateway values and the four other
+profiles. The Internet menu chooses the actual host gateway and independently
+enables the connection. **Original firmware defaults every startup** restores
+the managed Profile 1 fields to the factory values, including the carrier
+homepage. APN, credentials and unrelated browser settings remain guest settings.
+[Internet setup](README.md#internet) · [WAP startup evidence](wap-startup-validation.md)
+
 The startup hook runs on the original UI task's stack at
 `03DE0D28`, from boot caller `03DAD699`, before the firmware selects its
 language. It reads the settings with `03C127C6`, submits changed values with
 `03C12968`, and resumes the original language callback. The firmware owns
 the NOR commits and subsequent settings reads. Startup applies the records
 directly through those APIs, without sending phone keys.
+
+The WAP fields use the original partial-record reader `03C127D0` and writer
+`03C12990`, with the offset in R3. The active profile is one byte in `910A`.
+Profile 1's GSM and GPRS availability bytes are at `910E+1` and `910E+13F`;
+the profile stride is `1EF`. Its homepage occupies the first 100 bytes of `9108`.
+Its gateway occupies the first 13 bytes of `910F`: count 2, then two big-endian
+port/IPv4 pairs. These changes run before the native WAP worker loads its
+profile caches, and the original filesystem commits them to NOR.
 
 - Explicit language selection uses `622B = 01`. Record `6205` selects Chinese
   S (`90`) or English (`04`). [Native language evidence](ot715-native-settings-persistence.md)

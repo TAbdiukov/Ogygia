@@ -16,6 +16,7 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
 - [Alcatel OT-715](devices/alcatel-ot715/README.md): boot status, timing, native input/display, peripherals and guarded HLE.
 - [Shared Alcatel documentation](shared/alcatel-README.md) includes the [Easy-EU flash-read path](shared/alcatel-easy-eu-read-path-notes.md), application notes, and claimed devices.
 - [OT-715 WAP transport findings](devices/alcatel-ot715/wap-transport-findings.md): loopback WML and form delivery, plus the OT-756 comparison.
+- [OT-715 WAP startup and public-site validation](devices/alcatel-ot715/wap-startup-validation.md): Optimization Slider profile setup, cold-reboot persistence and headless browser checks.
 - Experimental OT-208 support includes the locked image's startup logo and
   unlocked no-SIM Home, native `*#06#`, local TEST SIM Idle/Searching and a
   verified native virtual-shutdown route. See the

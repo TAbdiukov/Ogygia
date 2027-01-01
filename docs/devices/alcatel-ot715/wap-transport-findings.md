@@ -1,5 +1,11 @@
 # OT-715 WAP transport findings
 
+The [startup and public-site validation](wap-startup-validation.md) covers
+fresh-storage profile setup through the Optimization Slider. The retained
+checkpoint runs below establish the earlier transport route separately.
+That follow-up also identifies Profile 1's factory values, resolving the
+factory-profile unknowns recorded by the earlier investigation below.
+
 ## Public 15pmm01.com gateways
 
 On 2026-12-31 the shared gateway probe received a transaction-ID verification
