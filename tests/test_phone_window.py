@@ -214,6 +214,56 @@ def open_nvram(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "nvram", 0
 
 
+def test_ot715_menu_labels_static_incompatibility_without_probing(monkeypatch, tmp_path):
+    from phoneemu import wap_compatibility, wap_directory
+
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, '8.8.8.8:9201', False)
+    spec = PhoneWindowSpec('OT-715 fixture', FixtureKeys, (('accept',), ('cancel',)),
+                           {'accept': 'OK', 'cancel': 'C'}, validate_scale,
+                           menu_names=('scale',), device_id='alcatel-ot715', internet_supported=True)
+    display = fixture_display()
+    display.output_dir = tmp_path
+    ui = SharedPhoneWindow(display, spec=spec)
+    saved = []
+    try:
+        pg = ui.pg
+        pg.event.clear()
+        ui.gateway_combo.directory = wap_directory.GatewayDirectory(
+            tmp_path / 'directory.json', clock=lambda: wap_directory._BUNDLED_AT)
+        ui.gateway_combo.directory.entries = (
+            wap_directory.GatewayPreset('8.8.8.8', 9201, 'Fixture gateway', '', ''),)
+
+        def probe(*args):
+            pytest.fail('Displaying or selecting static compatibility must not probe')
+
+        ui.configure_internet_gateway('8.8.8.8', 9201, True,
+            apply=lambda *args: saved.append(args) or args, probe=probe)
+
+        def click(rect):
+            post(ui, pg.MOUSEBUTTONDOWN, button=1, pos=rect.center)
+            post(ui, pg.MOUSEBUTTONUP, button=1, pos=rect.center)
+
+        click(ui.menu_tabs['internet'])
+        click(ui.internet_items['internet_gateway'])
+        assert ui.gateway_combo.device_id == 'alcatel-ot715'
+        labels = []
+        fit = ui._fit_text
+        monkeypatch.setattr(ui, '_fit_text', lambda text, *args: labels.append(text) or fit(text, *args))
+        ui._draw_socket_settings()
+        assert 'Incompatible with OT-715' in labels
+        pg.image.save(ui.screen, str(tmp_path / 'phone-compatibility.png'))
+        click(ui.gateway_combo.arrow)
+        assert ui.gateway_combo.choices['8.8.8.8:9201'].notes[0] == 'Incompatible with OT-715'
+        ui.gateway_combo._show_selected()
+        ui._draw_socket_settings()
+        click(ui.gateway_combo.rows['8.8.8.8:9201'])
+        click(ui.socket_save_rect)
+        assert saved == [('8.8.8.8', 9201, True)]
+        assert not ui.internet_enabled and not ui.host_commands
+    finally:
+        ui.close()
+
+
 def open_sim(ui):
     ui.menu_open, ui.menu_group, ui.menu_focus = True, "sim", 0
 

@@ -64,6 +64,30 @@ service. The guest WTP/WSP stack, markup parser and display remain native.
 
 ## Public sites
 
+### Static gateway compatibility
+
+`GatewayPreset.ot715_compatible` records `True`, `False` or `None` (unverified).
+The retained verdicts live in
+[`phoneemu.wap_compatibility`](../../../src/phoneemu/wap_compatibility.py).
+Endpoint normalization and table lookup perform no DNS or network I/O.
+Directory cache reads and refreshes recompute the field from those project
+facts rather than accepting an outdated cached verdict or inferring one from
+the provider's service description.
+
+The three 15pmm01 endpoints are verified compatible. No retained handset
+failure currently justifies labelling one of them incompatible; the Lite
+Hutch3G result is a site/gateway failure. Other endpoints, including arbitrary
+loopback services and the invite-only gateway, remain unverified.
+
+Both the phone's Internet gateway editor and the Dashboard's OT-715 launch
+settings show these states in their lists and for the selected endpoint.
+An incompatible endpoint is labelled in amber in the list and remains
+selectable and saveable. The verdict is scoped to OT-715; switching the
+Dashboard to another device removes its OT-715 label. The existing manual
+Probe action remains independent.
+
+### Page checks
+
 The supplied HTTP roots were checked with the native Alcatel user-agent.
 All five responded with WML or a redirect to WML. A gateway must compile that
 text for the OT-715; the firmware rejects text WML at its media decoder.
@@ -128,3 +152,18 @@ directory; the rerun with an isolated temporary directory passed.
 
 The full multi-device firmware regression and packaged builds were not run
 for this Python startup/profile change.
+
+The static-compatibility follow-up builds on `122c5788` and passed **150 tests**
+with all five external firmware inputs configured, with no failures or skips,
+in 6.40 seconds.
+The checks cover static compatible/incompatible/unverified states, absence
+of DNS and sockets during classification, cache refresh and older-cache
+readback, selectable incompatible entries, phone-menu and Dashboard rendering
+at narrow and wide sizes, model switching, shared WAP controls and firmware
+library/media routes. Incompatible test entries are synthetic fixtures, not
+claims about additional public gateways. The initial UI-only run passed
+103 tests and skipped 11 requiring firmware; the configured rerun covers them.
+The log and headless SDL screenshots are retained under
+`C:/tmp/ot715-wap-work/pytest-compat-checked/` and
+`C:/tmp/ot715-wap-work/pytest-compat-ui/`, with the final console log at
+`C:/tmp/ot715-wap-work/pytest-compat-checked.log`.

@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from phoneemu import wap_directory
+from phoneemu import wap_compatibility, wap_directory
 from phoneemu.gateway_combo import GatewayCombo
 
 
@@ -17,6 +17,69 @@ TABLE = '''
 <h2>HTTP Proxy</h2><table><tr><th>Service</th><th>IP</th><th>Port</th><th>Description</th></tr>
 <tr><td>Wrong table</td><td>1.1.1.1</td><td>3128</td><td>Proxy</td></tr></table>
 '''
+
+
+def test_static_compatibility_never_resolves_or_probes_gateways(monkeypatch):
+    import socket
+
+    def unexpected(*args, **kwargs):
+        pytest.fail('Static compatibility must not use the network')
+
+    monkeypatch.setattr(socket, 'socket', unexpected)
+    monkeypatch.setattr(socket, 'getaddrinfo', unexpected)
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, 'blocked.example:9201', False)
+    assert wap_compatibility.ot715_compatibility('176.103.221.33') is True
+    assert wap_compatibility.ot715_compatibility(' BLOCKED.example.:9201 ') is False
+    assert wap_compatibility.ot715_compatibility('unverified.example:9201') is None
+    assert wap_compatibility.ot715_compatibility('176.103.221.33:9200') is None
+    assert wap_compatibility.ot715_compatibility('not an endpoint') is None
+
+
+def test_static_field_survives_directory_refresh_and_overrides_stale_cache(tmp_path, immediate_worker,
+                                                                         monkeypatch):
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, '8.8.8.8:9201', False)
+    directory = wap_directory.GatewayDirectory(tmp_path / 'gateways.json', download=lambda: TABLE.encode(),
+                                               clock=lambda: wap_directory._BUNDLED_AT)
+    directory.refresh()
+    assert directory.poll()
+    assert directory.entries[0].ot715_compatible is False
+    cached = json.loads(directory.path.read_text())
+    assert cached['gateways'][0]['ot715_compatible'] is False
+    # Compatibility is project evidence, not a claim made by an old cache.
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, '8.8.8.8:9201', True)
+    directory.open()
+    assert directory.entries[0].ot715_compatible is True
+    directory.refresh()
+    assert directory.poll() and directory.entries[0].ot715_compatible is True
+
+
+def test_unverified_endpoints_are_not_marked_incompatible():
+    entry, = wap_directory.parse_gateway_table(TABLE)
+    assert entry.ot715_compatible is None
+    assert all(entry.ot715_compatible is True for entry in wap_directory._BUNDLED)
+
+
+def test_incompatible_gateway_remains_selectable_for_ot715(tmp_path, monkeypatch):
+    pg = pytest.importorskip('pygame')
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, '8.8.8.8:9201', False)
+    directory = wap_directory.GatewayDirectory(tmp_path / 'gateways.json', clock=lambda: wap_directory._BUNDLED_AT)
+    directory.entries = wap_directory.parse_gateway_table(TABLE)
+    combo = GatewayCombo(pg, directory=directory, device_id='alcatel-ot715')
+    combo.layout(pg.Rect(20, 120, 220, 28), pg.Rect(0, 0, 420, 400))
+    applied = []
+    combo.key(pg.K_F4, 0, lambda *args: applied.append(args))
+    choice = combo.choices['8.8.8.8:9201']
+    assert choice.ot715_compatible is False and choice.notes[0] == 'Incompatible with OT-715'
+    assert combo.compatibility_note('8.8.8.8') == 'Incompatible with OT-715'
+    assert combo.compatibility_note('176.103.221.33') == 'Compatible with OT-715'
+    assert combo.compatibility_note('unknown.example') == 'OT-715 compatibility unverified'
+    combo.selected = '8.8.8.8:9201'
+    combo.key(pg.K_RETURN, 0, lambda *args: applied.append(args))
+    assert applied == [('8.8.8.8:9201', True)]
+    combo.set_device('alcatel-ot756')
+    combo.key(pg.K_F4, 0, lambda *args: applied.append(args))
+    assert combo.compatibility_note('8.8.8.8') == ''
+    assert combo.choices['8.8.8.8:9201'].notes == ('WML phones', 'Text & links')
 
 
 def test_extracts_only_the_wap_gateway_table():

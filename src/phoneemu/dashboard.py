@@ -147,6 +147,7 @@ class Dashboard(LibraryWindow):
                     self.set_status(f'Could not load saved WAP gateway. {error}')
                 values['wap-gateway'], values['allow-nonloopback'] = self.saved_gateway or (DEFAULT_GATEWAY, False)
             self.editing_launch = (card, settings, values)
+            self.gateway_combo.set_device(card.device_id)
             self.launch_focus = self.launch_first = 0
             self.buttons.clear()
             self.dirty = True
@@ -427,11 +428,12 @@ class Dashboard(LibraryWindow):
                            control_width, 30 if wide else 25)
             label_width = area.left - row.left - 20 if wide else row.width - 24
             if option.name == 'wap-gateway':
-                label = option.label if wide else f'{option.label} · type or choose'
+                compatibility = self.gateway_combo.compatibility_note(values[option.name])
+                label = option.label if wide else f'{option.label} · {compatibility or "type or choose"}'
                 gateway_y = row.centery - self.small.get_height() if wide else row.y + 4
                 self.paint_text(label, row.x + 12, gateway_y, font=self.small, width=label_width)
                 if wide:
-                    self.paint_text(GATEWAY_ENTRY_HINT, row.x + 12, row.centery,
+                    self.paint_text(compatibility or GATEWAY_ENTRY_HINT, row.x + 12, row.centery,
                                     font=self.small, color=MUTED, width=label_width)
                 gateway_field = area
                 self.gateway_combo.layout(area, self.screen.get_rect(), font=self.small)

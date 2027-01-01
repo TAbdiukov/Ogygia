@@ -101,6 +101,13 @@ On LG W5200, OT-715 and OT-756, **Enable Internet at startup** is off by default
 phone's Internet menu. Open the list with the chevron or **F4**. Choose a
 preset, select **Enter a custom gateway…**, or type directly in the address
 field. It accepts DNS names, IPv4 addresses and bracketed IPv6 addresses.
+For OT-715, the picker and selected gateway show **Compatible with OT-715**,
+**Incompatible with OT-715**, or **OT-715 compatibility unverified** from
+retained endpoint evidence. Incompatible entries remain selectable. These
+labels do not resolve DNS or probe gateways; the phone-window **Probe** button
+is a separate, explicit check. The three bundled 15pmm01 endpoints are verified
+compatible; other endpoints remain unverified. Compatibility with the phone
+does not guarantee that every requested website will work.
 The port defaults to UDP 9201. **Allow remote gateways** permits both WAP
 connections and probes to use DNS names or non-loopback IPs. With it off,
 WAP connections and probes stay on numeric loopback addresses on this PC.
@@ -343,6 +350,10 @@ See the [palette evidence and RGB values](screen-palettes.md).
   and shows the last successful update in UTC beside the **15pmm01.com**
   heading, just before **Refresh**. A failed refresh shows a notice and keeps
   the previous list and timestamp.
+  When editing OT-715, the list adds its static compatibility label to each
+  endpoint and shows an incompatible verdict in amber. The same verdict appears
+  beside the selected gateway in Dashboard launch settings and in the phone's
+  gateway editor. Entries remain enabled, including incompatible ones.
   Selecting a remote preset enables **Allow remote gateways** in the editor.
   The Open ID probe checks the source IP against the invitation list before
   sending WAP Connect. With Internet off, gateways can be saved offline.

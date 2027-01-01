@@ -387,6 +387,51 @@ def test_dashboard_internet_checkbox_and_shared_gateway(sdl, monkeypatch, tmp_pa
         window.close()
 
 
+@pytest.mark.parametrize('width', (365, 914))
+def test_dashboard_ot715_static_compatibility_follows_the_selected_model(sdl, monkeypatch, tmp_path, width):
+    from phoneemu import wap_compatibility, wap_directory
+
+    monkeypatch.setitem(wap_compatibility.OT715_COMPATIBILITY, '8.8.8.8:9201', False)
+    cards = [FirmwareSource(tmp_path / 'ot715.bin', 'alcatel-ot715', 'OT-715'),
+             FirmwareSource(tmp_path / 'ot756.bin', 'alcatel-ot756', 'OT-756')]
+    monkeypatch.setattr(dashboard, 'discover_firmware', lambda *args, **kwargs: (cards, 0))
+    monkeypatch.setattr(dashboard, 'read_device_preview', lambda *args: None)
+    window = dashboard.Dashboard(tmp_path)
+    try:
+        wait_for(window, lambda: not window.loading)
+        window.screen = sdl.display.set_mode((width, 674), sdl.RESIZABLE)
+        window.gateway_combo.directory = wap_directory.GatewayDirectory(
+            tmp_path / 'directory.json', clock=lambda: wap_directory._BUNDLED_AT)
+        window.gateway_combo.directory.entries = (
+            wap_directory.GatewayPreset('8.8.8.8', 9201, 'Fixture gateway', '', ''),)
+        labels = []
+        paint = window.paint_text
+        monkeypatch.setattr(window, 'paint_text', lambda text, *args, **kwargs:
+                            labels.append(text) or paint(text, *args, **kwargs))
+        for index, device in enumerate(('alcatel-ot715', 'alcatel-ot756')):
+            window.selected = index
+            window.edit_launch_settings()
+            _, options, values = window.editing_launch
+            values['wap-gateway'], values['allow-nonloopback'] = '8.8.8.8:9201', True
+            window.focus_launch_setting(next(i for i, option in enumerate(options) if option.name == 'wap-gateway'))
+            labels.clear()
+            window.draw()
+            assert window.gateway_combo.device_id == device
+            assert any('Incompatible with OT-715' in label for label in labels) == (index == 0)
+            window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=window.gateway_combo.arrow.center))
+            window.draw()
+            notes = window.gateway_combo.choices['8.8.8.8:9201'].notes
+            assert ('Incompatible with OT-715' in notes) == (index == 0)
+            if index == 0:
+                sdl.image.save(window.screen, str(tmp_path / f'dashboard-compatibility-{width}.png'))
+            window.gateway_combo.selected = '8.8.8.8:9201'
+            window.gateway_combo.key(sdl.K_RETURN, 0, window.use_gateway_choice)
+            assert values['wap-gateway'] == '8.8.8.8:9201'
+            window.close_launch_settings()
+    finally:
+        window.close()
+
+
 @pytest.mark.parametrize(('width', 'height'), [(7, 4), (10, 6)], ids=['fractional', 'integer'])
 def test_preview_resizing_keeps_thin_strokes_even(sdl, width, height):
     from PIL import Image

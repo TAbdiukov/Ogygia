@@ -1,6 +1,6 @@
 """Validated, user-local cache of the 15pmm01.com WAP Gateway table."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from http.client import HTTPSConnection, HTTPException
@@ -13,6 +13,7 @@ from threading import Thread
 from time import time
 
 from .artifacts import user_data_root
+from .wap_compatibility import ot715_compatibility
 from .wap_gateway import format_gateway
 
 
@@ -30,6 +31,10 @@ class GatewayPreset:
     service: str
     qualifier: str
     description: str
+    ot715_compatible: bool | None = field(init=False)
+
+    def __post_init__(self):
+        object.__setattr__(self, 'ot715_compatible', ot715_compatibility(self.address))
 
     @property
     def address(self):
@@ -94,7 +99,11 @@ class _GatewayTable(HTMLParser):
             self.heading.append(data)
 
 
-def _preset(host, port, service, qualifier='', description='', *, detail=None):
+def _preset(host, port, service, qualifier='', description='', *, detail=None, ot715_compatible=None):
+    # Compatibility belongs to retained project evidence. Recompute it even
+    # when reading an older saved value so cache age cannot freeze the verdict.
+    if ot715_compatible is not None and type(ot715_compatible) is not bool:
+        raise ValueError('Invalid cached OT-715 gateway compatibility')
     if detail is not None:
         # Older caches placed the service qualifier and description in one field.
         if not isinstance(detail, str):

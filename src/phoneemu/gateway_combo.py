@@ -6,6 +6,7 @@ from math import pi
 from .host_font import wrap_lines
 from .info_dialog import fit_text
 from .menu_bar import ACCENT, BORDER, MENU_FOCUS, MUTED, TEXT, draw_popup, draw_row
+from .wap_compatibility import ot715_compatibility, ot715_compatibility_label
 from .wap_directory import DIRECTORY_HOST, GatewayDirectory
 from .wap_gateway import (DEFAULT_GATEWAY, OPEN_ID_GATEWAY, OPEN_ID_GATEWAY_DESCRIPTION,
                           OPEN_ID_GATEWAY_LABEL)
@@ -26,15 +27,27 @@ class _GatewayChoice:
     title: str
     allow_nonloopback: bool | None
     notes: tuple[str, ...] = ()
+    ot715_compatible: bool | None = None
 
 
 class GatewayCombo:
-    def __init__(self, pg, *, directory=None):
+    def __init__(self, pg, *, directory=None, device_id=None):
         self.pg = pg
         self.directory = directory if directory is not None else GatewayDirectory()
         self.field = None
         self.selected = None
         self.offset = 0
+        self.device_id = device_id
+
+    def set_device(self, device_id):
+        if self.device_id != device_id:
+            self.close()
+            self.device_id = device_id
+
+    def compatibility_note(self, gateway):
+        if self.device_id == 'alcatel-ot715' and gateway.strip():
+            return ot715_compatibility_label(ot715_compatibility(gateway))
+        return ''
 
     def layout(self, field, bounds, *, font=None):
         self.field = field
@@ -51,17 +64,24 @@ class GatewayCombo:
         field, bounds = self.field, self.bounds
         public_gateways = {
             preset.address: _GatewayChoice(preset.service, True,
-                                           tuple(filter(None, (preset.qualifier, preset.description))))
+                                           tuple(filter(None, (preset.qualifier, preset.description))),
+                                           preset.ot715_compatible)
             for preset in self.directory.entries
         }
         sections = (
-            ('Loopback', {DEFAULT_GATEWAY: _GatewayChoice('Local gateway', False)}),
+            ('Loopback', {DEFAULT_GATEWAY: _GatewayChoice('Local gateway', False, (),
+                                                        ot715_compatibility(DEFAULT_GATEWAY))}),
             (DIRECTORY_HOST, public_gateways),
             ('Custom', {OPEN_ID_GATEWAY: _GatewayChoice(OPEN_ID_GATEWAY_LABEL, True,
-                                                       (OPEN_ID_GATEWAY_DESCRIPTION,)),
+                                                       (OPEN_ID_GATEWAY_DESCRIPTION,),
+                                                       ot715_compatibility(OPEN_ID_GATEWAY)),
                         '': _GatewayChoice('Enter a custom gateway…', None)}),
         )
         self.choices = {key: choice for _, section in sections for key, choice in section.items()}
+        if self.device_id == 'alcatel-ot715':
+            self.choices = {key: _GatewayChoice(choice.title, choice.allow_nonloopback,
+                ((ot715_compatibility_label(choice.ot715_compatible),) if key else ()) + choice.notes,
+                choice.ot715_compatible) for key, choice in self.choices.items()}
         width = min(455, bounds.width - 12)
         header_width = width - 15
         refresh_left = header_width - _REFRESH_WIDTH - 3
@@ -247,7 +267,8 @@ class GatewayCombo:
             screen.blit(headline, headline.get_rect(midleft=(row.left + 8, y)))
             screen.blit(address, address.get_rect(midright=(row.right - 8, y)))
             for i, note in enumerate(self.notes[key], 1):
-                text = fit_text(font, note, row.width - 16, MUTED)
+                warning = self.device_id == 'alcatel-ot715' and choice.ot715_compatible is False and i == 1
+                text = fit_text(font, note, row.width - 16, '#ffb78f' if warning else MUTED)
                 screen.blit(text, text.get_rect(midleft=(row.left + 8, y + i * _LINE_PITCH)))
         screen.set_clip(clip)
         if self.max_offset:

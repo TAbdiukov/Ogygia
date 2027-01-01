@@ -29,6 +29,12 @@ Changes since [v0.4.0](v0.4.0.md).
   Description column.
   The invite-only `wap.open.id.au` preset identifies Tim Abdiukov's gateway.
   [WAP settings](../shared/shared-host-window.md#menu-bar)
+- **OT-715 gateway compatibility.** Both gateway pickers and the selected
+  endpoint show a static compatible, incompatible or unverified verdict.
+  Incompatible entries remain selectable. Labels use retained evidence and
+  perform no DNS lookup or WAP probe. The three bundled 15pmm01 endpoints are
+  verified compatible; other endpoints remain unverified.
+  [Gateway evidence](../devices/alcatel-ot715/wap-startup-validation.md#static-gateway-compatibility)
 - **WAP gateway test.** The probe now answers the WAP transaction-ID check
   used by all three 15pmm01.com gateways. Native OT-715 browsing loaded
   gtrxac.fi through each gateway.

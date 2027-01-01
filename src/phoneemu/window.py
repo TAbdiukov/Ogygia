@@ -157,7 +157,7 @@ class SharedPhoneWindow:
         self.hack_enabled = {option.name: False for option in spec.hack_options}
         self.TOOLBAR_WIDTH = 374
         self.pg = pygame
-        self.gateway_combo = GatewayCombo(pygame)
+        self.gateway_combo = GatewayCombo(pygame, device_id=spec.device_id)
         self.display = display
         self.output_dir = Path(getattr(display, 'output_dir', None) or 'artifacts')
         self._screenshot_key_held = False
@@ -2377,7 +2377,8 @@ class SharedPhoneWindow:
         pg.draw.rect(self.screen, (38, 48, 61), rect, border_radius=7)
         gateway = self.socket_editing is _INTERNET_GATEWAY
         if gateway:
-            title, description = 'WAP gateway', GATEWAY_ENTRY_HINT
+            title = 'WAP gateway'
+            description = self.gateway_combo.compatibility_note(self.gateway_value) or GATEWAY_ENTRY_HINT
         else:
             channel = next(channel for channel in self.at_interfaces.channels if channel.id == self.socket_editing)
             title, description = 'Socket settings', channel.label

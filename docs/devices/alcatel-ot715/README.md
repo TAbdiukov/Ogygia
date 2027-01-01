@@ -176,6 +176,12 @@ menu. The window records datagrams in `wap-udp-*.jsonl` under the run's output
 directory. The Open ID preset checks the gateway's invitation allowlist before
 probing WSP. [Open ID invitation protocol](../../shared/shared-host-window.md#open-id-wap-invitations)
 
+The gateway picker and Dashboard startup settings display static OT-715
+compatibility labels. Incompatible gateways stay selectable; unverified
+endpoints are labelled unverified. Showing these labels does not probe servers.
+The three bundled 15pmm01 presets are verified compatible with the handset.
+This does not guarantee support for every website.
+
 Choose a public gateway preset under **15pmm01.com**,
 allow remote gateways, save it and enable Internet. From native Home, open
 **Services → WAP → Homepage**. Use the browser's **Enter address** menu to
