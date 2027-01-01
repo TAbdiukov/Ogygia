@@ -58,6 +58,13 @@ Changes since [v0.4.0](v0.4.0.md).
   on first boot by default.
   [WAP profile setup](../devices/lg-w5200/README.md#internet)
 
+## Alcatel OT-715
+
+- **LCD command batching.** Reduced Python callbacks for native LCD command
+  writes while preserving their order with image data. The measured replay
+  did not establish an overall Run Run Run speedup.
+  [Investigation and limits](../devices/alcatel-ot715/run-run-run-performance.md)
+
 ## Alcatel OT-756
 
 - **Registered-key feedback.** A held key turns green with a check mark once

@@ -382,3 +382,117 @@ def test_callback_exception_sees_replayed_store_and_keeps_original_exception():
         sink.store()
     assert seen == [[(SINK, 1, 0x93)]]
     assert not sink.journal.pending and sink.journal.accepted == 1
+
+
+def paired_sinks(enabled):
+    sink = Sink(enabled=False)
+    other = Device()
+    cache = sink.core.map_device(0x6000, 0x1000, other,
+        mapper=sink.helper.map_passive_write_mmio, native_fragments=True,
+        board_callbacks=True)
+    journals = (sink.journal, cache.journal)
+    if not sink.helper.ordered_passive_writes_available:
+        pytest.skip('optional ordered passive-write extension is unavailable')
+    assert journals[0].order_with(journals[1])
+    journals[1].learn_store(pc=PC, cpsr=sink.core.cpu.cpsr, code=sink.code,
+        address_register=UC_ARM_REG_R0, address_addend=0, source_register=UC_ARM_REG_R1)
+    sequence = []
+    for device in (sink.device, other):
+        original = device.write
+        def write(address, width, value, original=original):
+            sequence.append((address, width, value))
+            original(address, width, value)
+        device.write = write
+
+    def flush():
+        assert sum(bool(journal.pending) for journal in journals) <= 1
+        for journal, device in zip(journals, (sink.device, other)):
+            for address, pc, cpsr, value, width, ticks in journal.drain():
+                device.write(address, width, value)
+            journal.resume_peer()
+
+    def before(kind):
+        flush()
+        if kind == 'observer':
+            for journal in journals:
+                journal.revoke()
+    sink.helper.set_python_callback_barrier(before)
+
+    def prepare():
+        if enabled:
+            for journal, address in zip(journals, (SINK, 0x6000)):
+                journal.prepare(address=address, byte_budget=256, time=42,
+                    guard=sink.guard, guard_value=23, peer=sink.peer)
+    prepare()
+    return sink, journals, sequence, flush, prepare
+
+
+def test_paired_journals_keep_cross_port_order_and_original_cpu_state():
+    results = []
+    for enabled in (False, True):
+        sink, journals, sequence, flush, prepare = paired_sinks(enabled)
+        for address, value in ((SINK, 1), (SINK, 2), (0x6000, 3), (0x6000, 4), (SINK, 5)):
+            sink.store(value, address=address, flush=False)
+            if not any(journal.pending for journal in journals):
+                prepare()
+        flush()
+        results.append((sequence, sink.core.cpu.snapshot(), sink.core.device_transaction))
+        assert sum(journal.accepted for journal in journals) == (3 if enabled else 0)
+        for journal in journals:
+            journal.close()
+        assert all(journal._sibling is None and not journal._state.sibling for journal in journals)
+    assert results[0] == results[1]
+    assert [value for address, width, value in results[0][0]] == [1, 2, 3, 4, 5]
+
+
+def test_paired_history_is_visible_to_later_architectural_observers():
+    sink, journals, sequence, flush, prepare = paired_sinks(True)
+    observed = []
+    sink.uc.hook_add(UC_HOOK_MEM_WRITE,
+        lambda *args: observed.append((list(sequence), tuple(j.pending for j in journals))),
+        begin=SINK, end=0x6000)
+    sink.store(1, flush=False)
+    prepare()
+    sink.store(2, address=0x6000, flush=False)
+    flush()
+    assert observed == [([(SINK, 1, 1)], (0, 0)),
+                        ([(SINK, 1, 1), (0x6000, 1, 2)], (0, 0))]
+
+
+@pytest.mark.parametrize('extension', ['missing', 'wrong-size'])
+def test_old_ordering_extension_keeps_original_passive_transport(monkeypatch, extension):
+    from pathlib import Path
+    from phoneemu import native_hooks
+    sink = Sink()
+    library = sink.helper.library
+    class Older:
+        def __getattr__(self, name):
+            if extension == 'missing' and name.startswith('phoneemu_ordered_passive_write_'):
+                raise AttributeError(name)
+            return getattr(library, name)
+    older = Older()
+    if extension == 'wrong-size':
+        older.phoneemu_ordered_passive_write_size = lambda: 1
+    monkeypatch.setattr(native_hooks, '_candidate_paths', lambda: iter((Path(library._name),)))
+    monkeypatch.setattr(native_hooks.ctypes, 'CDLL', lambda path: older)
+    loaded, path = native_hooks._load_library()
+    sink.helper.library = loaded
+    assert sink.helper.passive_writes_available
+    assert not sink.helper.ordered_passive_writes_available
+    device = Device()
+    cache = sink.core.map_device(0x6000, 0x1000, device,
+        mapper=sink.helper.map_passive_write_mmio, native_fragments=True)
+    assert cache.journal is not None
+    sink.journal.revoke()
+    assert not cache.journal.order_with(sink.journal)
+    cache.journal.learn_store(pc=PC, cpsr=sink.core.cpu.cpsr, code=sink.code,
+        address_register=UC_ARM_REG_R0, address_addend=0, source_register=UC_ARM_REG_R1)
+    cache.journal.prepare(address=0x6000, byte_budget=1, time=42,
+        guard=sink.guard, guard_value=23, peer=sink.peer)
+    sink.store(address=0x6000, flush=False)
+    captured = cache.journal.drain()
+    for address, pc, cpsr, value, width, ticks in captured:
+        device.write(address, width, value)
+    cache.journal.resume_peer()
+    assert cache.journal.accepted == 1 and len(captured) == 1
+    assert device.writes == [(0x6000, 1, 0x93)]

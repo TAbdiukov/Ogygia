@@ -587,6 +587,27 @@ __declspec(dllexport) void phoneemu_passive_write_filter(
     ((memory_callback)state->fallback)(uc, access, address, width, value, (void *)0);
 }
 
+/* Optional ABI1 tail: paired passive sinks cannot reorder captured writes.
+ * Crossing sinks publishes the earlier journal through its normal callback.
+ * The original prefix and single-sink exports remain compatible. */
+typedef struct ordered_passive_write_state {
+    passive_write_state base;
+    passive_write_state *sibling;
+} ordered_passive_write_state;
+
+__declspec(dllexport) u32 phoneemu_ordered_passive_write_size(void) {
+    return (u32)sizeof(ordered_passive_write_state);
+}
+__declspec(dllexport) void phoneemu_ordered_passive_write_filter(
+    void *uc, int access, u64 address, int width, i64 value, void *context)
+{
+    ordered_passive_write_state *state = (ordered_passive_write_state *)context;
+    u64 accepted = state->base.accepted;
+    if (state->sibling && state->sibling->record_count) state->base.active = 0;
+    phoneemu_passive_write_filter(uc, access, address, width, value, &state->base);
+    if (state->sibling && state->base.accepted != accepted) state->sibling->active = 0;
+}
+
 __declspec(dllexport) u64 phoneemu_counter_mmio_read(
     void *uc, u64 offset, u32 width, void *context)
 {

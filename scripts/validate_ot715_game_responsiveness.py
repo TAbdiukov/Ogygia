@@ -28,8 +28,18 @@ PROBES = {0x03C0A8CA: 'press_requested', 0x03C0A8EC: 'press_rejected',
           0x03C0A940: 'press_published', 0x03C255D6: 'idle_iteration',
           0x03EE8A9E: 'game_translate', 0x03EE519A: 'killer_input',
           0x03EEE620: 'runner_input', 0x03EEC6FA: 'killer_return',
-          0x03EEC704: 'runner_return', 0x03EEC706: 'game_render'}
+          0x03EEC704: 'runner_return', 0x03EEC706: 'game_render',
+          0x03EEE652: 'runner_face_right', 0x03EEE698: 'runner_face_left'}
 GAME_ACTIONS = {'6': 15, '4': 13, '2': 11, '8': 17, '5': 14}
+DIRECTION_STORES = {'runner_face_right': 1, 'runner_face_left': 0}
+
+
+def native_direction_effect(events):
+    """Check committed direction stores; the native handler may ignore a key."""
+    stores = [event for event in events if event['name'] in DIRECTION_STORES]
+    return (all(event.get('player') == RUNNER_PLAYER
+                and event.get('facing') == DIRECTION_STORES[event['name']]
+                for event in stores) if stores else None)
 
 
 def keypad_event(window, key, source, pressed):
@@ -130,6 +140,9 @@ def trial(args, output, timing, work):
         event = dict(name=name, pc=address, time=machine.time, quanta=machine.quanta,
             r0=cpu.reg(0), r1=cpu.reg(1), sp=cpu.reg(13), lr=cpu.reg(14),
             tcb=machine.u32(0x25D4), admission=native.native_contact_admission(machine))
+        if name in DIRECTION_STORES:
+            event['player'] = cpu.reg(6)
+            event['facing'] = machine.read(RUNNER_PLAYER + 8, 1)[0]
         if name.endswith('_input'):
             key = (cpu.reg(13), machine.u32(0x25D4), cpu.reg(14) & ~1)
             pending[key] = event
@@ -178,7 +191,7 @@ def trial(args, output, timing, work):
         expected_input = 'killer_input' if engine == 0 else 'runner_input'
         expected_return = 'killer_return' if engine == 0 else 'runner_return'
         # Reusable new archive records the selected timing identity and native
-        # game state before any of the unpaced test contacts.
+        # game state before any of the fixed-duration test contacts.
         checkpoint = output/'native-game-origin.ppst'
         native.save_state(machine, checkpoint)
         extra['native_game_checkpoint'] = str(checkpoint)
@@ -205,12 +218,11 @@ def trial(args, output, timing, work):
                 translated=any(e['name']=='game_translate' and e['r0']==int(key) for e in observed),
                 handled=any(e['name']==expected_input and e['r0']==GAME_ACTIONS[key] for e in observed),
                 returned=any(e['name']==expected_return and e.get('action')==GAME_ACTIONS[key] for e in observed))
-            # Original Runner E64C/E690 directly select right/left facing.
-            # This ties execution to a native input effect, beyond merely
-            # observing an unchanged game render while events pass through.
-            contact['native_direction_effect'] = (engine != 1 or key not in ('6', '4')
-                or any(e['name']==expected_return and e.get('action')==GAME_ACTIONS[key]
-                       and e.get('facing')=={'6': 1, '4': 0}[key] for e in observed))
+            # Original E640/E684 compare the action with the live game keymap.
+            # Only their selected branches write facing at E650/E696. Check
+            # immediately after those stores rather than assuming every 4/6
+            # action must take them or retain that facing until handler return.
+            contact['native_direction_effect'] = native_direction_effect(observed) if engine == 1 else None
             contacts.append(contact)
             sample(f'{source}-{index}-{key}-released')
         # Original long-C goes through UI long-press handling and can leave Home
@@ -232,9 +244,13 @@ def trial(args, output, timing, work):
             original_long_C_reached_Home=native.home_fields(machine),
             protected_nor_unchanged=bytes(machine.flash.data[native.PROTECTED_OFFSET:])
                                       == machine.firmware.data[native.PROTECTED_OFFSET:])
+        directions = {DIRECTION_STORES[event['name']] for event in events
+                      if event['name'] in DIRECTION_STORES and native_direction_effect([event])}
+        extra['native_directions_observed'] = sorted(directions)
         success = (all(row['released'] and row['published'] and row['translated']
                        and row['handled'] and row['returned']
-                       and row['native_direction_effect'] for row in contacts)
+                       and row['native_direction_effect'] is not False for row in contacts)
+                   and (engine != 1 or directions == {0, 1})
                    and counts['press_rejected'] == 0 and not pending
                    and samples[-1]['admission']['epoch'] != samples[0]['admission']['epoch']
                    and extra['direct_typing_disabled'] and extra['original_long_C_reached_Home']
@@ -270,10 +286,13 @@ def main(argv=None):
     parser.add_argument('--timing-modes', nargs='+', choices=('deterministic', 'realtime'),
                         default=['deterministic', 'realtime'])
     parser.add_argument('--contacts', type=int, default=12)
-    parser.add_argument('--hold', type=int, default=64)
-    parser.add_argument('--release', type=int, default=64)
-    parser.add_argument('--c-hold', type=int, default=1500)
-    parser.add_argument('--c-release', type=int, default=200)
+    # At the default one-board-phase allowance, 64 slices are only 37 ms.
+    # Virtual contacts remain held for at least 100 ms and need a release gap;
+    # each trial must finish both before attributing the next contact's events.
+    parser.add_argument('--hold', type=int, default=320)
+    parser.add_argument('--release', type=int, default=320)
+    parser.add_argument('--c-hold', type=int, default=6000)
+    parser.add_argument('--c-release', type=int, default=1000)
     parser.add_argument('--clear-host-debt', action='store_true',
                         help='Isolated host-clock experiment only; never alters guest memory')
     parser.add_argument('--max-quanta', type=int, default=30000)
@@ -303,7 +322,7 @@ def main(argv=None):
         validator_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         configuration=vars(args) | {'firmware': str(args.firmware), 'checkpoint': str(args.checkpoint),
                                    'home_checkpoint': str(args.home_checkpoint), 'output': str(args.output)},
-        evidence='Unpaced SDL mouse/numpad contacts; original keypad publication, game handler/caller return, idle epoch and long-C Home view')
+        evidence='Fixed-duration SDL mouse/numpad contacts; original keypad publication, game handler/caller return, idle epoch and long-C Home view')
     native.write_json(args.output/'summary.json', result)
     print(json.dumps({'success': result['success'], 'trials': rows}, indent=2))
     return 0 if result['success'] else 1

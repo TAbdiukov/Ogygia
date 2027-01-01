@@ -33,3 +33,15 @@ def test_validator_mouse_C_targets_the_printed_native_contact():
     assert (pressed.type, released.type) == (pygame.MOUSEBUTTONDOWN, pygame.MOUSEBUTTONUP)
     assert pressed.pos == released.pos == rect.center
     assert pressed.button == released.button == 1
+
+
+@pytest.mark.parametrize('events,expected', [
+    ([{'name': 'runner_return', 'action': 13, 'facing': 1}], None),
+    ([{'name': 'runner_face_right', 'player': validator.RUNNER_PLAYER, 'facing': 1}], True),
+    ([{'name': 'runner_face_left', 'player': validator.RUNNER_PLAYER, 'facing': 0}], True),
+    ([{'name': 'runner_face_left', 'player': validator.RUNNER_PLAYER, 'facing': 1}], False),
+    ([{'name': 'runner_face_right', 'player': validator.RUNNER_PLAYER+4, 'facing': 1}], False),
+    ([{'name': 'runner_face_left'}], False),
+])
+def test_direction_validation_requires_the_original_player_store(events, expected):
+    assert validator.native_direction_effect(events) is expected

@@ -139,6 +139,10 @@ class _PassiveWriteState(ctypes.Structure):
                 ('records', _PassiveWriteRecord * 256)]
 
 
+class _OrderedPassiveWriteState(_PassiveWriteState):
+    _fields_ = [('sibling', ctypes.c_void_p)]
+
+
 class _CounterRule(ctypes.Structure):
     _fields_ = [('offset', ctypes.c_uint64), ('addend', ctypes.c_int64),
                 ('pc', ctypes.c_uint32), ('cpsr', ctypes.c_uint32),
@@ -432,6 +436,17 @@ def _load_library():
             library.phoneemu_passive_write_filter.argtypes = [ctypes.c_void_p, ctypes.c_int,
                 ctypes.c_uint64, ctypes.c_int, ctypes.c_int64, ctypes.c_void_p]
             library.phoneemu_passive_write_filter.restype = None
+    library._phoneemu_ordered_passive_writes_layout = False
+    if all(hasattr(library, name) for name in (
+            'phoneemu_ordered_passive_write_size', 'phoneemu_ordered_passive_write_filter')):
+        library.phoneemu_ordered_passive_write_size.argtypes = []
+        library.phoneemu_ordered_passive_write_size.restype = ctypes.c_uint32
+        if (library._phoneemu_passive_writes_layout and
+                library.phoneemu_ordered_passive_write_size() == ctypes.sizeof(_OrderedPassiveWriteState)):
+            library._phoneemu_ordered_passive_writes_layout = True
+            library.phoneemu_ordered_passive_write_filter.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                ctypes.c_uint64, ctypes.c_int, ctypes.c_int64, ctypes.c_void_p]
+            library.phoneemu_ordered_passive_write_filter.restype = None
     counter_exports = ('phoneemu_counter_mmio_size', 'phoneemu_counter_mmio_read',
                        'phoneemu_counter_mmio_write')
     if all(hasattr(library, name) for name in counter_exports):
@@ -1190,11 +1205,29 @@ class NativePassiveWriteJournal:
     """
     def __init__(self, cache, fallback):
         self.cache = cache
-        self._state = _PassiveWriteState(fragment=ctypes.addressof(cache._fragment_transport[0]),
+        layout = (_OrderedPassiveWriteState if cache._helper.ordered_passive_writes_available
+                  else _PassiveWriteState)
+        self._state = layout(fragment=ctypes.addressof(cache._fragment_transport[0]),
             fallback=ctypes.cast(fallback, ctypes.c_void_p),
             mem_read=ctypes.cast(binding.uclib.uc_mem_read, ctypes.c_void_p))
         self._guard = self._peer = None
+        self._sibling = None
         self.closed = False
+
+    def order_with(self, sibling):
+        """Pair paused sinks so at most one can own unpublished history."""
+        if (type(sibling) is not NativePassiveWriteJournal or sibling is self
+                or sibling.cache.uc is not self.cache.uc
+                or any(item.closed or item.active or item.pending
+                       or item._state.peer_suspended or item._sibling is not None
+                       for item in (self, sibling))):
+            raise ValueError('Pairing passive sinks requires distinct paused, drained owned journals')
+        if not all(isinstance(item._state, _OrderedPassiveWriteState) for item in (self, sibling)):
+            return False
+        self._sibling, sibling._sibling = sibling, self
+        self._state.sibling, sibling._state.sibling = (ctypes.addressof(sibling._state),
+                                                      ctypes.addressof(self._state))
+        return True
 
     @property
     def pending(self):
@@ -1243,9 +1276,7 @@ class NativePassiveWriteJournal:
             rn, rd = (opcode >> 16) & 15, (opcode >> 12) & 15
             displacement = (opcode & 4095) * (1 if opcode & (1 << 23) else -1)
             valid = valid and rn != 15 and rd != 15
-        registers = tuple(getattr(arm_const, f'UC_ARM_REG_R{n}') for n in range(13)) + (
-            arm_const.UC_ARM_REG_SP, arm_const.UC_ARM_REG_LR, UC_ARM_REG_PC)
-        if (not valid or registers[rn] != address_register or registers[rd] != source_register
+        if (not valid or _ARM_REGISTERS[rn] != address_register or _ARM_REGISTERS[rd] != source_register
                 or displacement != address_addend):
             raise ValueError('Passive byte-store operands differ from its supplied instruction')
         state = self._state
@@ -1281,6 +1312,11 @@ class NativePassiveWriteJournal:
         self.revoke()
         if self.pending or self._state.peer_suspended:
             raise RuntimeError('Close requires drained passive write history and a resumed peer')
+        if self._sibling is not None:
+            sibling, self._sibling = self._sibling, None
+            sibling.revoke()
+            sibling._sibling = None
+            sibling._state.sibling = self._state.sibling = None
         self.closed = True
         self._guard = self._peer = None
 
@@ -1311,8 +1347,11 @@ class PassiveWriteMMIO(CachedMMIORead):
                 engine, access, address, width, value, None)
 
         self.journal = NativePassiveWriteJournal(self, guarded)
+        native_filter = (self._helper.library.phoneemu_ordered_passive_write_filter
+                         if self._helper.ordered_passive_writes_available
+                         else self._helper.library.phoneemu_passive_write_filter)
         self._write_hook = self._helper._register(self.uc, UC_HOOK_MEM_WRITE,
-            self._helper.library.phoneemu_passive_write_filter, ctypes.byref(self.journal._state),
+            native_filter, ctypes.byref(self.journal._state),
             (self, self.journal, guarded), begin=begin, end=end)
 
     def close(self):
@@ -2452,6 +2491,13 @@ class NativeHooks:
                 and getattr(self.library, '_phoneemu_passive_writes_layout', False)
                 and all(hasattr(self.library, name) for name in (
                     'phoneemu_passive_write_size', 'phoneemu_passive_write_filter')))
+
+    @property
+    def ordered_passive_writes_available(self):
+        return (self.passive_writes_available
+                and getattr(self.library, '_phoneemu_ordered_passive_writes_layout', False)
+                and all(hasattr(self.library, name) for name in (
+                    'phoneemu_ordered_passive_write_size', 'phoneemu_ordered_passive_write_filter')))
 
     def map_passive_write_mmio(self, uc, base, size, read_callback, write_callback):
         """Opt in before translation; the board owns safety proofs and replay."""

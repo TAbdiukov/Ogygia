@@ -1,8 +1,9 @@
-"""Transport proved write-only LCD payloads without per-byte Python entry.
+"""Transport proved write-only LCD transfers without per-byte Python entry.
 
 The original STRB and mapped store still execute. Only host LCD observation is
 journaled; it is published before every Python callback and CPU return. Control
-stores, unproved bytes, read attempts and invalid geometry keep the normal bus.
+stores use a separate ordered journal; unproved bytes, read attempts and invalid
+geometry keep the normal bus.
 """
 import ctypes
 from collections import deque
@@ -10,7 +11,7 @@ from hashlib import sha256
 
 from phoneemu.machine import CoreMachine
 from phoneemu.memory import AddressSpace
-from .display import (LCDWriteBus, OT715Display, LCD_DATA_PORT,
+from .display import (LCDWriteBus, OT715Display, LCD_COMMAND_PORT, LCD_DATA_PORT,
                       LCD_PANEL_DESCRIPTOR)
 from .factory_resources import EXPECTED_SHA256, EXPECTED_SIZE
 from .lcd_observer import get_observer
@@ -32,6 +33,10 @@ class LCDWrites:
         self.bus = machine.lcd_bus
         self.journal = next((getattr(mapping, 'journal', None) for mapping in mappings
                              if getattr(mapping, 'base', None) == LCD_DATA_PORT), None)
+        command = next((getattr(mapping, 'journal', None) for mapping in mappings
+                        if getattr(mapping, 'base', None) == LCD_COMMAND_PORT), None)
+        self.commands = (command if self.journal is not None and command is not None
+                         and self.journal.order_with(command) else None)
         self._context = OT715Machine.context
         self._trace, self._panel = self.bus.trace, self.bus.selected_panel
         self._routes = tuple(machine.devices.routes)
@@ -44,6 +49,7 @@ class LCDWrites:
         self.running = self._flushing = False
         self.fast_writes = 0
         self.bulk_writes = 0
+        self.command_writes = 0
         self._observer = get_observer()
         self._bulk = False
         self._guard = self._guard_owner = None
@@ -71,14 +77,24 @@ class LCDWrites:
                 return self._guard
         return None
 
-    def _valid(self):
+    def _valid(self, *, commands=False):
         machine, bus = self.machine, self.bus
         # Most intervals have no eligible GRAM payload. Reject those cheaply;
         # every successful authorization still checks all ownership, callback
         # and backing-store proofs below.
-        if (type(bus) is not LCDWriteBus or type(bus.cursor) is not int
+        if type(bus) is not LCDWriteBus or type(bus._partial) is not dict:
+            return False
+        if commands:
+            if ('data' in bus._partial or ('command' in bus._partial
+                    and (type(bus._partial['command']) is not int
+                         or not 0 <= bus._partial['command'] <= 255))):
+                return False
+        elif (type(bus.cursor) is not int
                 or not 0 <= bus.cursor >> 5 < 100 or not 0 <= bus.cursor & 31 <= 18
-                or type(bus.command) is not int or bus.command != 0x12):
+                or type(bus.command) is not int or bus.command != 0x12
+                or 'command' in bus._partial
+                or ('data' in bus._partial and (type(bus._partial['data']) is not int
+                                               or not 0 <= bus._partial['data'] <= 255))):
             return False
         return (self.enabled and machine.pending is None
             and not machine.irq_boundary.replaying
@@ -108,15 +124,30 @@ class LCDWrites:
             and getattr(bus.display.observe_lcd_word, '__func__', None) is _PIXELS
             and tuple(machine.devices.routes) == self._routes
             and bus._panel == LCD_PANEL_DESCRIPTOR
-            and type(bus._partial) is dict and 'command' not in bus._partial
-            and ('data' not in bus._partial or type(bus._partial['data']) is int
-                 and 0 <= bus._partial['data'] <= 255)
             and type(bus.registers) is dict and type(bus.gram) is dict
-            and type(bus.command) is int and bus.command == 0x12
-            and type(bus.registers.get(5)) is int and bus.registers[5] == 4
-            and type(bus.registers.get(0x10)) is int
-            and type(bus.cursor) is int and 0 <= bus.cursor >> 5 < 100
-            and 0 <= bus.cursor & 31 <= 18)
+            and (commands or (type(bus.command) is int and bus.command == 0x12
+                and type(bus.registers.get(5)) is int and bus.registers[5] == 4
+                and type(bus.registers.get(0x10)) is int
+                and type(bus.cursor) is int and 0 <= bus.cursor >> 5 < 100
+                and 0 <= bus.cursor & 31 <= 18)))
+
+    def _publish_commands(self):
+        if self.commands is None:
+            return
+        self.commands.revoke()
+        bus = self.bus
+        # Idle completed rows reject cheaply. An ordinary high command byte
+        # can establish a fresh authorization for its remaining low byte.
+        if (not self.running or type(bus._partial) is not dict or 'data' in bus._partial
+                or ('command' not in bus._partial and type(bus.cursor) is int and bus.cursor < 0)
+                or not self._valid(commands=True)):
+            return
+        guard = self._guard_source()
+        if guard is not None and guard.value == LCD_PANEL_DESCRIPTOR:
+            self.commands.prepare(address=LCD_COMMAND_PORT,
+                byte_budget=1 if 'command' in bus._partial else 2,
+                time=self.machine.time, guard=guard,
+                guard_value=LCD_PANEL_DESCRIPTOR, peer=self.peer)
 
     def _publish(self):
         self.journal.revoke()
@@ -152,8 +183,10 @@ class LCDWrites:
 
     def before_cpu(self):
         self.running = bool(self.enabled and self.machine.irq_gate_reads.running)
+        self._elapsed = self.machine.host_clock is not None
         if self.journal is not None:
             self._publish()
+        self._publish_commands()
         self.gui.before_cpu()
         if self.running:
             self.machine.display.arm_ram_writes(self._context)
@@ -165,15 +198,36 @@ class LCDWrites:
         # whether the newly current controller state is eligible for batching.
         cpu = self.machine.cpu
         pc, cpsr = cpu.execution_position()
-        if width == 1 and address == LCD_DATA_PORT and pc in self.STORES and cpsr & 0x3f == 0x33:
+        journal = (self.journal if address == LCD_DATA_PORT else
+                   self.commands if address == LCD_COMMAND_PORT else None)
+        if journal is not None and width == 1 and pc in self.STORES and cpsr & 0x3f == 0x33:
             code = self.machine.firmware.data[pc-0x03A00000:pc-0x03A00000+2]
             if code == self.machine.read(pc,2):
                 from unicorn.arm_const import UC_ARM_REG_R3, UC_ARM_REG_R4
-                self.journal.learn_store(pc=pc,cpsr=cpsr,code=code,
+                journal.learn_store(pc=pc,cpsr=cpsr,code=code,
                     address_register=UC_ARM_REG_R3,address_addend=0,source_register=UC_ARM_REG_R4)
         self._publish()
+        self._publish_commands()
 
     def flush(self):
+        if self.commands is not None and self.commands.pending:
+            if self.journal.pending:
+                raise RuntimeError('Ordered LCD journals contain overlapping histories')
+            rows = self.commands.drain()
+            self._flushing = True
+            completed = False
+            try:
+                for address, pc, cpsr, value, width, ticks in rows:
+                    context = dict(pc=pc,state='Thumb' if cpsr & 32 else 'ARM',mode=cpsr & 31,
+                        emulated_time=ticks,time_unit=('board phase ticks' if self._elapsed
+                                                     else 'deterministic device ticks'))
+                    self.bus._write(address,width,value,context=context,panel=LCD_PANEL_DESCRIPTOR)
+                    self.command_writes += 1
+                completed = True
+            finally:
+                self._flushing = False
+                if completed:
+                    self.commands.resume_peer()
         if self.journal is None or self._flushing or not self.journal.pending:
             return
         rows = self.journal.drain()
@@ -209,6 +263,8 @@ class LCDWrites:
         # Its next ordinary LCD write must prove a fresh payload budget.
         if self.journal is not None:
             self.journal.revoke()
+        if self.commands is not None:
+            self.commands.revoke()
         if kind == 'observer':
             self.running = False
 
@@ -228,6 +284,8 @@ class LCDWrites:
         self.running = False
         if self.journal is not None:
             self.journal.revoke()
+        if self.commands is not None:
+            self.commands.revoke()
 
     def rebind(self):
         self.finish_cpu()
@@ -238,4 +296,6 @@ class LCDWrites:
         self.gui.close()
         if self.journal is not None:
             self.journal.close()
+        if self.commands is not None:
+            self.commands.close()
         self.supported = False

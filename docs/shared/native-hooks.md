@@ -524,6 +524,25 @@ with zero skips. The earlier combined sparse/chain run passed85 checks and
 skipped6 deliberately unsupported Python-backend cases; those skips are not
 passes. The four later position-consistency cases are included in the42 count.
 
+## Ordered passive write sinks
+
+The optional ABI1 `phoneemu_ordered_passive_write_size` and
+`phoneemu_ordered_passive_write_filter` exports add a sibling pointer after the
+existing passive-write allocation. The original allocation and exports remain
+unchanged. Python enables the extension only when its separate size matches.
+An absent or incompatible extension preserves the original single-sink path.
+
+`NativePassiveWriteJournal.order_with(other)` pairs distinct, paused and drained
+journals owned by the same Unicorn engine. Accepting a store revokes the sibling;
+a pending sibling forces the original callback and publication barrier. Thus at
+most one journal can hold unpublished records. Closing either journal revokes
+and unlinks its sibling without discarding its history. Owners must still drain
+and replay accepted records and resume the MMIO peer before closing.
+
+OT-715 uses this extension for LCD command/data ordering. Its
+[Run Run Run investigation](../devices/alcatel-ot715/run-run-run-performance.md)
+records the scope and the absence of a demonstrated whole-game speedup.
+
 ## Verification
 
 The counts and timings below describe the initial observer implementation

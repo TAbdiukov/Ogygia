@@ -177,6 +177,10 @@ and rejects the text WML reply at its content-type decoder.
 
 ## Validation and limitations
 
+The [Run Run Run callback investigation](run-run-run-performance.md) records
+LCD command batching and remaining performance limits. Callback reduction has
+not established a whole-game speedup on the measured host.
+
 The evidence distinguishes native phone runs from isolated protocol fixtures,
 decoded PCM comparisons, acoustic fits and package checks. SEQ instruments and
 the IAL pulse waveform remain approximate. The Media Player shows a synthesis

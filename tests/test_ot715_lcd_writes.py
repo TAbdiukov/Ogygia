@@ -12,6 +12,7 @@ from ot715.display import LCD_COMMAND_PORT, LCD_DATA_PORT, LCD_PANEL_DESCRIPTOR
 from ot715.machine import OT715Machine
 from ot715.profile import OT715Profile
 from phoneemu.savestates import StateGraph, save_state, load_state
+from phoneemu.errors import Trap
 
 
 class Trace:
@@ -74,9 +75,9 @@ def reset_cursor(instance, *, cursor=99*32+17, mask=0):
     command(instance, 0x12)
 
 
-def copy(instance, words):
+def copy(instance, words, *, address=LCD_DATA_PORT):
     instance.memory.write(0x51000, b''.join(word.to_bytes(2, 'little') for word in words))
-    for register, value in ((0, LCD_DATA_PORT), (1, 0x51000), (2, len(words)),
+    for register, value in ((0, address), (1, 0x51000), (2, len(words)),
                             (13, 0x500F0), (14, 0x50001)):
         instance.cpu.set_reg(register, value)
     instance.cpu.branch(0x03CF1269)
@@ -123,6 +124,42 @@ def test_original_payload_loop_keeps_cpu_gram_partial_digest_trace_and_clock(pho
     assert observable(fast) == observable(slow)
     assert fast.lcd_writes.fast_writes > 50
     assert slow.lcd_writes.fast_writes == 0
+
+
+def test_native_commands_and_payloads_keep_cross_port_order_and_read_trap(phones):
+    slow, fast = phones(False), phones(True)
+    if fast.lcd_writes.commands is None:
+        pytest.skip('optional ordered LCD command transport is unavailable')
+    for instance in (slow, fast):
+        setup(instance)
+        warm(instance)
+        for number, value in ((0x11, 99*32+17), (0x10, 0xAAAA), (0x12, None)):
+            copy(instance, (number,), address=LCD_COMMAND_PORT)
+            if value is not None:
+                copy(instance, (value,))
+        copy(instance, (0x1234, 0xABCD, 0xFF00))
+        with pytest.raises(Trap, match='Unimplemented OT715 LCD read'):
+            instance.lcd_bus.read(LCD_COMMAND_PORT, 1)
+    assert observable(fast) == observable(slow)
+    assert fast.lcd_writes.command_writes > 0
+    assert slow.lcd_writes.command_writes == 0
+
+
+def test_native_command_high_byte_survives_slice_and_later_observer(phones):
+    slow, fast = phones(False), phones(True)
+    for instance in (slow, fast):
+        setup(instance)
+        for _ in range(2):
+            copy(instance, (0x12,), address=LCD_COMMAND_PORT)
+        store(instance, 0, address=LCD_COMMAND_PORT)
+        assert instance.lcd_bus._partial == {'command': 0}
+        seen = []
+        instance.uc.hook_add(UC_HOOK_MEM_WRITE,
+            lambda *args: seen.append(dict(instance.lcd_bus._partial)),
+            begin=LCD_COMMAND_PORT, end=LCD_COMMAND_PORT)
+        store(instance, 0x11, pc=0x03CF127A, address=LCD_COMMAND_PORT)
+        assert seen == [{}] and instance.lcd_bus.command == 0x11
+    assert observable(fast) == observable(slow)
 
 
 def test_high_only_transfer_and_next_slice_low_byte_preserve_partial_word(phones):
