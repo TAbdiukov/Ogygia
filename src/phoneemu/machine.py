@@ -17,11 +17,14 @@ from .memory import AddressSpace, MemoryRegion, permissions, rounded
 class CoreMachine:
     def __init__(self, cpu_model=None, *, reset_state=None, trace=None,
                  native_hooks='auto', arm7_unaligned=None, stop_at=None,
-                 grouped_pending_hooks=False, sparse_code_hooks=False):
+                 grouped_pending_hooks=False, sparse_code_hooks=False,
+                 callback_barriers=False):
         if type(grouped_pending_hooks) is not bool:
             raise ValueError('grouped_pending_hooks must be boolean')
         if type(sparse_code_hooks) is not bool:
             raise ValueError('sparse_code_hooks must be boolean')
+        if type(callback_barriers) is not bool:
+            raise ValueError('callback_barriers must be boolean')
         self.trace = trace or (lambda *args, **kwargs: None)
         self.stop_at = stop_at
         self.pending = None
@@ -33,6 +36,8 @@ class CoreMachine:
                               trace=self.trace, native_hooks=native_hooks,
                               arm7_unaligned=arm7_unaligned)
         self.uc = self.cpu.uc
+        if callback_barriers:
+            self.cpu.native_hooks._install_callback_router(self.uc)
         # A model explicitly chooses all pending consumers before subsequent
         # code observers. Default cores retain individual registration order.
         if grouped_pending_hooks:

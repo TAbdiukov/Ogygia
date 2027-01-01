@@ -72,6 +72,10 @@ Changes since [v0.4.0](v0.4.0.md).
   keeping native input, rendering and virtual timing.
   Existing main-menu save states retain their captured settings.
   [Saved-menu performance and validation](../devices/alcatel-ot756/performance.md#saved-main-menu-navigation-1-january-2027)
+- **Further menu speedup.** Native instruction-history transport and cheaper
+  LCD data handling reduce host time by another 37% in the current slot3
+  replay. Guest work, clocks, pixels and complete saved state remain identical.
+  [Instruction and rendering evidence](../devices/alcatel-ot756/performance.md#native-instruction-and-rendering-follow-up-1-january-2027)
 - **Registered-key feedback.** A held key turns green with a check mark once
   the native key router receives it. The highlight updates before the next LCD
   frame and clears on release, making slow screen updates easier to use.

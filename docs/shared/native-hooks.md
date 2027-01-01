@@ -19,6 +19,16 @@ Callback exceptions still stop the CPU and propagate from `emu_start`. The DLL,
 callback and ring storage stay alive until Unicorn removes the associated hook.
 Neither observer reads or mutates guest registers, memory, firmware, or devices.
 
+## OT-756 instruction observation
+
+The OT-756 clock-history companion can record ordinary instruction admissions
+and a bounded history in C. It reads live CPSR and ARM opcode bytes and publishes
+the original model fields before Python observers, device callbacks and CPU
+return. Special sites, IRQ handling and active assists retain their Python
+hooks. `CoreMachine(callback_barriers=True)` installs observation boundaries
+before model hooks; other cores keep their existing default ordering.
+[OT-756 scope, equivalence checks and timings](../devices/alcatel-ot756/performance.md#native-instruction-and-rendering-follow-up-1-january-2027)
+
 ## Optional host audio arithmetic
 
 The same ABI1 library may provide `phoneemu_audio_mix_segment` and

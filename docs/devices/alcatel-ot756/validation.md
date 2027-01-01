@@ -49,6 +49,37 @@ suite result. Its partial log is retained separately. The full-device suite
 was not run for this batch. Reports and complete comparison archives remain
 ignored under `artifacts/devices/alcatel-ot756/menu-navigation-20270101/`.
 
+## Native instruction and rendering follow-up
+
+The [follow-up slot3 comparison](performance.md#native-instruction-and-rendering-follow-up-1-january-2027)
+uses the subsequently supplied archive with SHA-256 `2d36a47e…`, separately
+from the earlier slot3. Six alternating baseline/fixed replays preserve full
+CPU/adapter/model state and all 62 saved blobs. Fixed-work median wall time
+falls from 3.497 to 2.207 seconds; the median time to 20,480 new pixels falls
+from 1.559 to 1.136 seconds at the same guest boundary.
+
+Completed focused selections pass **183**, **189** and **248** cases, with
+**534 distinct passing checks**, zero failures and zero skips. Coverage includes
+native instruction-ring wrap and budget boundaries, immediate publication to
+later Python observers, callback stops and IRQ changes, ARM/Thumb history,
+live CP14 recognition, custom-method and missing-helper fallback, complete
+save/load/resume, original native LCD calibration/blits, packed samples,
+transparency, projection and LCD archives. Shared coverage includes CoreMachine,
+callback barriers, direct host MMIO, architectural store widths and mutated
+fragment transactions. Polling checks cover Source0, Source1 and free-counter
+delays. The final headless slot3 replay verifies Right, Down, Left and Up.
+
+An early 60-case invocation completed its assertions but failed during pytest
+session cleanup on an inaccessible pre-existing temporary-directory junction.
+Its log and XML remain separate. Subsequent completed selections use fresh
+explicit `--basetemp` directories and repeat those cases successfully.
+The full-device suite was not run for this batch.
+
+The release package was rebuilt and installed, with both staged and installed
+runtime self-tests passing. The user save slots and phone storage are retained.
+Ignored inputs, states, profiles, XML and build logs are under
+`artifacts/devices/alcatel-ot756/menu-instruction-render-20270101/`.
+
 ## Verified coverage
 
 | Area | Representative check |

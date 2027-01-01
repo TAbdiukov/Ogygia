@@ -95,6 +95,64 @@ API void ot756_clock_history_counts(u64 *out) {
     if (out) { out[0] = calls; out[1] = accepted; }
 }
 
+/* Instruction observation only. Python publishes/drains around every Python
+ * engine callback and CPU interval. No guest instruction, clock, IRQ, memory
+ * or register is changed here. Special boundaries retain the Python hook.
+ */
+typedef void (*instruction_callback)(void *, u64, unsigned int, void *);
+typedef int (*instruction_register_read)(void *, int, void *);
+typedef int (*instruction_memory_read)(void *, u64, void *, u64);
+typedef struct instruction_entry {
+    u64 address;
+    unsigned int width, thumb;
+} instruction_entry;
+typedef struct instruction_range { u64 start, end; } instruction_range;
+typedef struct instruction_observer {
+    instruction_callback callback;
+    instruction_register_read reg_read;
+    instruction_memory_read mem_read;
+    u64 *sites;
+    instruction_range *ranges;
+    unsigned int site_count, range_count, active, cpsr_register;
+    u64 count;
+    unsigned int next, retained;
+    instruction_entry entries[32];
+} instruction_observer;
+
+API unsigned int ot756_instruction_observer_size(void) { return sizeof(instruction_observer); }
+API void ot756_instruction_observe(void *uc, u64 address, unsigned int width, void *context) {
+    instruction_observer *s = (instruction_observer *)context;
+    unsigned int i, cpsr = 0, opcode = 0, left = 0, right;
+    int ordinary = s->active && (width == 2 || width == 4);
+    if (ordinary) {
+        right = s->site_count;
+        while (left < right) {
+            unsigned int mid = left+(right-left)/2;
+            if (s->sites[mid] < address) left = mid+1; else right = mid;
+        }
+        if ((left < s->site_count && s->sites[left] == address)
+                || (0x03B5E6C2 <= address && address < 0x03B5E6E4)
+                || (0x3C6D2 <= address && address < 0x3C778)) ordinary = 0;
+    }
+    if (ordinary && width == 4) {
+        if (s->reg_read(uc, s->cpsr_register, &cpsr)) ordinary = 0;
+        if (ordinary && !(cpsr&32) && !(address&3)) {
+            for (i = 0; i < s->range_count; ++i)
+                if (s->ranges[i].start <= address && address+4 <= s->ranges[i].end) break;
+            /* Unproved mappings never cause speculative reads. */
+            if (i == s->range_count || s->mem_read(uc, address, &opcode, 4)
+                    || opcode == 0xEE010E10) ordinary = 0;
+        }
+    }
+    if (!ordinary) { s->callback(uc, address, width, 0); return; }
+    s->entries[s->next].address = address;
+    s->entries[s->next].width = width;
+    s->entries[s->next].thumb = width == 2 || (cpsr&32);
+    s->next = (s->next+1)&31;
+    if (s->retained < 32) ++s->retained;
+    ++s->count;
+}
+
 /* Fresh scalar-only queued25 proof. This deliberately accepts only
  * active writes/readbacks. Other grammars and every decline run the original Python
  * validator, preserving its diagnostics and arbitrary-integer semantics.

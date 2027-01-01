@@ -94,6 +94,72 @@ Full CPU, banked registers, adapter, model graph and every saved blob are the
 equivalence boundary; only archive creation time is excluded. Rendering still
 takes host seconds and this workload does not establish a general FPS rate.
 
+## Native instruction and rendering follow-up, 1 January 2027
+
+The subsequent user-supplied slot3 differs from the earlier archive. This
+comparison freezes its SHA-256
+`2d36a47ebf20b498962a27fa77032bc5084e6b01b9521e32a7fdb216ccbca1a0`
+and compares the following changes against `b0e07898`. It retains the same
+2,000-instruction, four-tick, `counter32768` instruction-budget profile with
+Fast NOR and extra heaps off. Firmware identity remains `fd8c990a…`.
+
+Ordinary instruction admission and the last 32 history records can now use a
+native ring in the optional clock-history companion. Every original guest
+instruction still executes. The ring publishes its exact count and history
+before every Python engine observer, before device callbacks, and immediately
+after `emu_start` returns, ahead of CPU exception/unaligned repair. Public CPU
+return and archive boundaries retain the original Python fields. The same
+emulation thread owns execution and observation.
+
+IRQ-pending intervals, active assists/decoders, known special PCs, original
+poll ranges and changed observer methods use the original instruction hook.
+ARM instructions still read live CPSR and executable opcode bytes for the
+CP14 debug recognizer. Mapping permissions refresh at Python boundaries;
+code values are never cached. Direct engine entry outside the public CPU
+interval retains immediate Python observation. The native ring and transport
+handles are host resources rebuilt on state load.
+
+LCD data uses the shared native MMIO fragment transport. The architectural
+store still calls Board and LCD once at its exact original width, with fresh
+CPU context and full original-code validation. Matching backend fragments
+finish that transaction in C. Direct host writes and mismatched/foreign
+transactions retain the original callbacks. Pixel stores also bypass unrelated
+peripheral dispatch, and projection avoids allocating a `(sample, format)`
+tuple for every pixel. Original wire writes, GRAM, cursor, source formats,
+diagnostics and incomplete packed samples remain authoritative.
+
+Three alternating-order pairs run on CPython 3.15.2 with `PYTHON_JIT=1` and
+no concurrent test/build or profiler. Both arms use identical shared native
+observer DLL bytes and the same current clock-history companion. Restore,
+initial projection and archive export are untimed. Right press/release follows
+the same original-router receipt as the earlier replay.
+
+| Pair order | Before wall | After wall | Before CPU | After CPU |
+| --- | ---: | ---: | ---: | ---: |
+| Before, after | 2.864 s | 1.841 s | 2.844 s | 1.844 s |
+| After, before | 3.569 s | 2.222 s | 3.578 s | 2.219 s |
+| Before, after | 3.497 s | 2.207 s | 3.484 s | 2.188 s |
+| Median | 3.497 s | 2.207 s | 3.484 s | 2.188 s |
+
+Median fixed-work wall time falls **36.9%**, and process CPU time **37.2%**.
+The first 20,480 new pixels arrive at epoch 126 after 235,377 instruction
+admissions in every arm. Median host time to that pixel threshold falls from
+**1.559 to 1.136 seconds (27.1%)**. This threshold measures new LCD traffic;
+it is not an automatic screen classifier or physical display rate.
+
+All six 400-epoch endpoints advance 1,600 raw ticks, admit 771,125 entries,
+write 20,480 pixels and preserve identical native key routes. Complete CPU,
+adapter and model manifests, excluding archive creation time, and all **62
+saved blobs** match exactly. The native instruction/IRQ schedule and rendering
+workload remain unchanged. Host timings vary; later screens and applications
+need their own measurements.
+
+The existing headless four-direction test and source-helper build command
+above apply to this archive with its matching profile. Validation and package
+results are in the [follow-up record](validation.md#native-instruction-and-rendering-follow-up).
+Ignored inputs, profiles, timing reports, complete states and test XML are under
+`artifacts/devices/alcatel-ot756/menu-instruction-render-20270101/`.
+
 ## Home-to-main-menu latency and fast NOR
 
 The provider and settle harnesses use the explicit `--fast-nor` switch.

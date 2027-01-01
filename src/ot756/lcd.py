@@ -97,7 +97,11 @@ class LCDController:
                 or not (type(firmware) is FirmwareImage and type(firmware.data) is bytes
                         and type(firmware.file_data) is bytes) and firmware.sha256 != IMAGE_SHA256):
             self._fail('firmware object/identity changed')
-        span = next((span for span in CODE_GUARDS if span[0] <= pc < span[1]), None)
+        span = None
+        for candidate in CODE_GUARDS:
+            if candidate[0] <= pc < candidate[1]:
+                span = candidate
+                break
         if span is None or context['mode'] != 0x13 or context['state'] != span[4]:
             self._fail('unsupported original execution context')
         start, _, raw, size, _ = span
@@ -205,10 +209,10 @@ class LCDController:
                 if self.pending_sample is None:
                     self.pending_sample, self.pending_entry = sample >> 7, entry
                 else:
-                    decoded.append(((self.pending_sample << 9) | (sample >> 7), 18))
+                    decoded.append((self.pending_sample << 9) | (sample >> 7))
                     self.pending_sample = self.pending_entry = None
         else:
-            decoded = [(sample, 16) for sample in samples]
+            decoded = samples
         horizontal, vertical = self.registers.get(0x16), self.registers.get(0x17)
         if horizontal is None or vertical is None:
             self._invalidate_projection('unvalidated native window; awaiting complete validated frame')
@@ -222,7 +226,8 @@ class LCDController:
             self._invalidate_projection('unvalidated native cursor; awaiting complete validated frame')
             return
         x, y = self.gram_cursor
-        for sample, source_format in decoded:
+        source_format = 18 if entry & 0x8000 else 16
+        for sample in decoded:
             destination = y*WIDTH+x
             old_sample = self.gram_pixels[destination]
             if old_sample is None:

@@ -36,7 +36,7 @@ from .source1_sample import Source1Sample
 from .source0_sample import Source0Sample
 from .interrupts import InterruptController
 from .keypad import Keypad
-from .lcd import LCDController
+from .lcd import LCDController, DATA_BASE as LCD_DATA_BASE, DATA_SIZE as LCD_DATA_SIZE
 from .power import PowerControl
 from .platform_services import E2Initialization, StartupSample
 from .pwm import PwmConfig
@@ -414,6 +414,11 @@ class Board:
 
     def write(self, address, width, value):
         self._record('write', address, width, value)
+        # The panel data aperture is disjoint from board-control registers.
+        # Avoid testing the unrelated peripheral owners for every pixel store.
+        if (LCD_DATA_BASE <= address < LCD_DATA_BASE+LCD_DATA_SIZE and type(self.lcd) is LCDController
+                and self.lcd.handles is LCDController.handles):
+            return self.lcd.write(address, width, value)
         if aux_owns(self.machine,address):
             return self.aux_serial_config.write(address,width,value)
         if self.card_channel_transport.handles(address):

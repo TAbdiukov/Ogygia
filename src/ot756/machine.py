@@ -72,9 +72,11 @@ class OT756Machine(CoreMachine):
         self._frame_poll_run = None  # Excluded host-only native budget witness.
         self.startup_settings_mode = None
         self._startup_settings = None
+        from .instruction_observer import available as native_observer_available
         super().__init__(CPUModel('TI925T', clock_hz=None),
             reset_state=ResetState(cpsr=0xD3, registers=(None,) * 15 + (0,)),
-            trace=trace, native_hooks='auto', stop_at=stop_at, sparse_code_hooks=sparse_code_hooks)
+            trace=trace, native_hooks='auto', stop_at=stop_at, sparse_code_hooks=sparse_code_hooks,
+            callback_barriers=native_observer_available())
         self.load_image(firmware, loader=load_ot756)
         if storage_path.resolve() == self.firmware.path.resolve() or (
                 storage_path.exists() and storage_path.samefile(self.firmware.path)):
@@ -106,16 +108,25 @@ class OT756Machine(CoreMachine):
             self.board.keypad.set_contact(4, 2, True)
         # The mapped status page is still strict per address/access context.
         # It does not expose an external command/data aperture.
+        self._lcd_transport = None
         for base, size in ((0x02000000, 0x1000), (0x06000000, 0x10000),
                            (0x02400000, 0x1000), (LCD_DATA_BASE, LCD_DATA_SIZE)):
-            self.map_device(base, size, self.board, 'OT756 strict board I/O')
+            if base == LCD_DATA_BASE and self.cpu.native_hooks.fragment_transport_available:
+                # The architectural store still reaches Board/LCD at its
+                # original width. Only matching backend fragments stay in C.
+                self._lcd_transport = self.map_device(base, size, self.board,
+                    'OT756 strict board I/O', mapper=self.cpu.native_hooks.map_mmio,
+                    native_fragments=True)
+            else:
+                self.map_device(base, size, self.board, 'OT756 strict board I/O')
         # A strict virtual input, not an extension of ordinary/scatter RAM.
         self.map_device(ui_leaf_type.PAGE_BASE, ui_leaf_type.PAGE_SIZE, self.board,
                         ui_leaf_type.PAGE_NAME)
         if self.profile.virtual_external_port:
             for base in (0x02080000, 0x02100000, 0x02180000):
                 self.map_device(base, 0x1000, self.board, 'OT756 guarded virtual external link')
-        self.uc.hook_add(UC_HOOK_CODE, self._instruction)
+        from .instruction_observer import install as install_instruction_observer
+        self._instruction_observer = install_instruction_observer(self)
         self.cpu.enable_exception_vectors()
         if self.profile.fast_nor:
             self.flash_execute.set_fast_nor(True)
