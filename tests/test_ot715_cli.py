@@ -45,7 +45,7 @@ def test_default_and_explicit_lg_keep_existing_session_and_profile(monkeypatch, 
     expected['audio']['playback'] = False
 
     class Session:
-        def __init__(self, firmware, config, output, categories, stop_at):
+        def __init__(self, firmware, config, output, categories, stop_at, *, startup_mode):
             calls.append((firmware, config, output))
             self.machine = SimpleNamespace(
                 model_id='lg-w5200', at=SimpleNamespace(),

@@ -113,7 +113,12 @@ To rerun a failed case, pass its exact pytest test ID after `--`.
 
 The runner prints the elapsed wall-clock time when it finishes and includes
 it in `summary.md` in the printed `artifacts/firmware-regression/` run
-directory. `report.json` records the elapsed seconds, firmware hashes, source
+directory. By default, a single console line updates from 0% during collection
+to 100% after all selected tests finish, including failures and skips. Parallel
+workers share one suite total. Interrupted or early-stop runs retain their
+partial percentage. Use `--no-progress` to hide this display. Detailed pytest
+output remains in `console.log`.
+`report.json` records the elapsed seconds, firmware hashes, source
 revision, command, outcomes, failure phases and traces. `events.jsonl` records
 each completed result as it arrives. Each run uses an isolated pytest temporary
 directory outside the checkout. `console.log` and `junit.xml` provide the pytest

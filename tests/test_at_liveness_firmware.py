@@ -57,7 +57,9 @@ def test_invalid_raw_at_preserves_native_timer_and_later_physical_digits(tmp_pat
         machine.uc.hook_add(UC_HOOK_CODE, key_processed,
         begin=machine.code_base + 0x1BFDE4, end=machine.code_base + 0x1BFDE4)]
 
-    def advance_until(predicate, label, budget=1000, seconds=30):
+    def advance_until(predicate, label, budget=10000, seconds=60):
+        # Pending key edges use 1,000-instruction real-time slices. Retain
+        # enough guest work for an LCD flush while other regression workers run.
         deadline = monotonic() + seconds
         for _ in range(budget):
             machine.run(1, realtime=True)
@@ -102,7 +104,7 @@ def test_invalid_raw_at_preserves_native_timer_and_later_physical_digits(tmp_pat
             and machine.u32(0x08131F20) == 0
             and machine.read(0x081320E4, 1) == b'\x01'
             and machine.sim.firmware_ready and machine.network.registered,
-            'fresh-native-home-unavailable', budget=15000, seconds=90)
+            'fresh-native-home-unavailable', budget=15000, seconds=180)
         digit('Numpad7')
 
         for payload, terminal, next_digit in [

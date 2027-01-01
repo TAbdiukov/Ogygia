@@ -43,7 +43,7 @@ def routes(monkeypatch):
         return 17
 
     class Session:
-        def __init__(self, firmware, config, output, categories, stop_at):
+        def __init__(self, firmware, config, output, categories, stop_at, *, startup_mode):
             calls.append(('lg-w5200', firmware, config))
             self.machine = SimpleNamespace(
                 model_id='lg-w5200', at=SimpleNamespace(),

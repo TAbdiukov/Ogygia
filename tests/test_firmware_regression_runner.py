@@ -1,5 +1,6 @@
 from datetime import timedelta
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
@@ -129,6 +130,8 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     assert report["workers"] == 1
     assert "-n" not in report["command"]
     assert report["results"]["counts"] == {"passed": 1, "failed": 1}
+    assert "Pytest progress:   0%" in failed.stdout
+    assert "Pytest progress: 100% (2/2 tests)" in failed.stdout
     assert report["elapsed_seconds"] > 0
     elapsed = str(timedelta(seconds=round(report["elapsed_seconds"])))
     assert f"failed in {elapsed}" in failed.stdout
@@ -149,6 +152,7 @@ def test_failure_and_interruption_retain_exact_test_ids_and_traces(tmp_path):
     assert report["status"] == "interrupted"
     assert "interrupted in " in interrupted.stdout
     assert report["results"]["counts"] == {"passed": 1}
+    assert "100%" not in interrupted.stdout
     pending, = report["results"]["started_without_result"]
     assert pending.endswith("test_probe.py::test_interrupted")
 
@@ -173,3 +177,62 @@ def test_collection_inventory_stays_distinct_from_a_test_pass(tmp_path):
     assert report["status"] == "collected"
     assert report["results"]["collected"] == 1
     assert report["results"]["counts"] == {}
+
+
+def test_progress_replaces_one_line_counts_results_once_and_waits_for_complete_records(tmp_path):
+    journal, output = tmp_path / 'events.jsonl', StringIO()
+    display = runner.Progress(journal, output)
+    with journal.open('w', encoding='utf-8') as events:
+        events.write(json.dumps(dict(event='progress_total', count=2)) + '\n')
+        events.write(json.dumps(dict(event='test', nodeid='first', phase='call')) + '\n')
+        events.write(json.dumps(dict(event='test', nodeid='first', phase='teardown')) + '\n')
+        events.write('{"event":"test","nodeid":"second"')
+    display.update()
+    assert display.completed == {'first'}
+    assert output.getvalue().split('\r')[-1].strip() == 'Pytest progress:  50% (1/2 tests)'
+    before = output.getvalue()
+    display.update()
+    assert output.getvalue() == before
+    with journal.open('a', encoding='utf-8') as events:
+        events.write('}\n' + json.dumps(dict(event='finished', exit_code=1)) + '\n')
+    display.close()
+    assert output.getvalue().count('\n') == 1
+    assert output.getvalue().endswith('Pytest progress: 100% (2/2 tests)\n')
+
+
+def test_early_failure_does_not_report_unrun_tests_as_complete(tmp_path):
+    journal, output = tmp_path / 'events.jsonl', StringIO()
+    journal.write_text('\n'.join(json.dumps(event) for event in [
+        dict(event='progress_total', count=10),
+        dict(event='test', nodeid='failed'),
+        dict(event='finished', exit_code=1),
+    ]) + '\n', encoding='utf-8')
+    runner.Progress(journal, output).close()
+    assert '10% (1/10 tests)' in output.getvalue() and '100%' not in output.getvalue()
+
+
+def test_parallel_progress_uses_suite_total_including_setup_skips_and_errors(tmp_path):
+    if runner.package_version('pytest-xdist') is None:
+        pytest.skip('pytest-xdist is unavailable')
+    tests = tmp_path / 'test_parallel.py'
+    tests.write_text(
+        "import pytest\n"
+        "@pytest.fixture\ndef error():\n    raise ValueError('setup detail')\n"
+        "def test_pass():\n    pass\n"
+        "@pytest.mark.skip(reason='optional input')\ndef test_skip():\n    pass\n"
+        "def test_setup_error(error):\n    pass\n", encoding='utf-8')
+    completed, report = invoke(tmp_path, tmp_path / 'parallel', '--workers', '2',
+                               '--allow-missing', '--', str(tests))
+    assert completed.returncode == 1, completed.stderr
+    assert report['results']['counts'] == {'passed': 1, 'skipped': 1, 'error': 1}
+    assert 'Pytest progress: 100% (3/3 tests)' in completed.stdout
+
+
+def test_progress_can_be_hidden_without_losing_results(tmp_path):
+    tests = tmp_path / 'test_quiet.py'
+    tests.write_text('def test_pass():\n    pass\n', encoding='utf-8')
+    completed, report = invoke(tmp_path, tmp_path / 'quiet', '--no-progress',
+                               '--allow-missing', '--', str(tests))
+    assert completed.returncode == 0, completed.stderr
+    assert 'Pytest progress:' not in completed.stdout
+    assert report['results']['counts'] == {'passed': 1}

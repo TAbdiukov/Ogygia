@@ -57,7 +57,7 @@ def test_lg_default_session_uses_its_own_capture_folder(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     captures = []
     class Session:
-        def __init__(self, firmware, config, output, categories, stop_at):
+        def __init__(self, firmware, config, output, categories, stop_at, *, startup_mode):
             captures.append(output)
             self.machine = SimpleNamespace(
                 model_id='lg-w5200', at=SimpleNamespace(),

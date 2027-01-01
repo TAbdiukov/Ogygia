@@ -16,7 +16,10 @@ jobs. Sending starts at a safe task boundary after the queue reaches zero.
 Byte bars use actual native write/read results. **Storage** shows whether the
 phone is saving queued changes or reclaiming flash space, with a percentage
 estimated from completed NOR operations and a budget of two operations per
-selected file byte. A tilde marks the estimate. Observing reclaim sets a floor of 50%,
+selected file byte. A tilde marks the estimate. Both the open panel and compact
+view also show completed storage commits beside the percentage. The count
+updates in steps of 64; a trailing `+` marks that lower bound.
+Observing reclaim sets a floor of 50%,
 which stays below 100% until native storage confirms completion. Record
 updates can exceed the estimate's budget. **Commit** follows byte verification
 and shows the final drain. **Install** covers the Java request and the check

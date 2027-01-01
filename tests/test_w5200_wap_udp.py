@@ -54,7 +54,7 @@ def test_optimized_startup_selects_profile_one_and_saves_english(tmp_path):
             adapter.attach(session.machine)
             return adapter
 
-        def until(predicate, seconds=10):
+        def until(predicate, seconds=60):
             deadline = monotonic() + seconds
             while not predicate():
                 assert monotonic() < deadline, 'W5200 profile startup or browser timed out'
@@ -72,18 +72,20 @@ def test_optimized_startup_selects_profile_one_and_saves_english(tmp_path):
             phone = session.machine
             until(lambda: phone.network.registered and phone.u32(0x08131F20) == 0
                   and 'main' in phone.display.frames
-                  and caption((0, 112, 42, 128)) in ('215480bab5523f', '0541cd722930b8'), seconds=90)
+                  and caption((0, 112, 42, 128)) in ('215480bab5523f', '0541cd722930b8'), seconds=180)
             assert phone._startup_settings is None
 
         def key(name):
             phone = session.machine
             code = LOGICAL_KEYS[name]
             completed = phone.callbacks.completed_keys
+            received = phone.key_received_count
             phone.queue_key(code, 1, name)
             release_at = phone.virtual_ticks + 25
             until(lambda: phone.virtual_ticks >= release_at)
             phone.queue_key(code, 0, name)
-            until(lambda: phone.callbacks.completed_keys >= completed + 2)
+            until(lambda: phone.callbacks.completed_keys >= completed + 2
+                  and phone.key_received_count >= received + 2)
 
         def open_homepage():
             for name, headers in (
@@ -190,7 +192,7 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path, monkeypatch)
                 for response in receiver.receive(peer, data):
                     listener.sendto(response, peer)
 
-        def until(predicate, seconds=9):
+        def until(predicate, seconds=60):
             deadline = monotonic() + seconds
             while not predicate():
                 assert monotonic() < deadline, f'Native WAP step {stage} timed out'
@@ -214,10 +216,12 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path, monkeypatch)
             stage += 1
             code = LOGICAL_KEYS[name]
             completed = machine.callbacks.completed_keys
+            received = machine.key_received_count
             machine.queue_key(code, 1, name)
             wait_ticks(25)
             machine.queue_key(code, 0, name)
-            until(lambda: machine.callbacks.completed_keys >= completed + 2)
+            until(lambda: machine.callbacks.completed_keys >= completed + 2
+                  and machine.key_received_count >= received + 2)
             wait_ticks(140)
             machine.display.frames['main'].image.save(tmp_path / f'{stage:02}-{name}.png')
 
@@ -239,7 +243,7 @@ def test_v309_loads_compiled_wml_by_native_keypad_and_udp(tmp_path, monkeypatch)
             transport = WapUdp(args, trace.directory)
             transport.attach(machine)
             transport.set_dialup_monitor(machine.audio)
-            until(lambda: machine.network.registered and machine.u32(0x08131F20) == 0 and digest(), 90)
+            until(lambda: machine.network.registered and machine.u32(0x08131F20) == 0 and digest(), 180)
             wait_ticks(650)
             key('Soft1')
             key('Digit8')

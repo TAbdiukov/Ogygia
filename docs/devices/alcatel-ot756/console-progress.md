@@ -22,11 +22,19 @@ Two notices identify startup stages even if they occur after the boot estimate.
   A restored Home state by itself does not satisfy this observation. The message is
   `Native Home initialization stage reached`.
 
-Once the Home milestone is reached, the observer reports the initial queue
-length on the next epoch, then reports elapsed quanta in 5,000-quanta steps.
-A typical status is `Post-Home storage: +5000 quanta (typ. 30000–50000) · queue 42`.
-Reporting continues past that range until the native queue reads zero. The
-final notice gives the observed offset. Reclaim still appears in the gauges.
+Once the Home milestone is reached, the observer announces an expected
+20,000 quanta of storage work. If work takes longer, it adds 40,000 quanta
+to the estimate, for 60,000 quanta of extended Post-Home storage work.
+These are presentation estimates, not native timing guarantees or stop limits.
+The current and expected total use the full work counter, without subtracting
+Home's counter. For Home at 54,506, a status is
+`Post-Home storage: 60000/~74506 quanta · queue 42`.
+After passing 74,506, it becomes
+`Extended Post-Home storage: 75000/~114506 quanta · queue 42`.
+The observer reports the initial queue length on the next epoch, then at
+5,000-quanta boundaries. Reporting continues beyond either estimate until
+the native queue reads zero. The final notice gives the full counter.
+Reclaim still appears in the gauges.
 
 Each milestone appears once per observer. Successful reset/load starts a new
 observer and failed replacement retains the current one. The observer reads a

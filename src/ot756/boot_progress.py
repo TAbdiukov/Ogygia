@@ -14,7 +14,8 @@ CODE=((HOME_27,0x17C,'0c3d34342a11f05fcf4f0063a3a390fd3edfa5512d2f40c0ad0a2d8a4d
       (0x03DF433C,0x16,'7ea47e2d61705d8008b47345f3e49bec65e96b77761758fe82161ca1e995d5cb'))
 _REPORTERS=WeakKeyDictionary()
 BOOT_QUANTA_ESTIMATE=70000
-POST_HOME_QUANTA_RANGE = '30000–50000'
+POST_HOME_QUANTA_ESTIMATE = 20000
+POST_HOME_EXTRA_QUANTA = 40000
 REPORT_STEP = 5000
 QUEUE_SAMPLE_QUANTA = 128
 CAMERA_SAMPLE_QUANTA = 32
@@ -202,6 +203,9 @@ class BootProgress:
                     self.next_storage_step = q + 1
                     self._close_hooks()
                     self._notice('Native Home initialization stage reached')
+                    self._notice(f'Post-Home storage expected: {POST_HOME_QUANTA_ESTIMATE} quanta; '
+                                 f'extended work adds {POST_HOME_EXTRA_QUANTA} '
+                                 f'({POST_HOME_QUANTA_ESTIMATE + POST_HOME_EXTRA_QUANTA} total)')
                     return
             if (REPORT_STEP <= q <= BOOT_QUANTA_ESTIMATE and q % REPORT_STEP == 0
                     and q // REPORT_STEP > self.last_step):
@@ -217,14 +221,18 @@ class BootProgress:
             return
         queue = read_queue_length(machine.read)
         self.next_queue_check = quanta + QUEUE_SAMPLE_QUANTA
-        elapsed = quanta - self.home_at
+        expected = self.home_at + POST_HOME_QUANTA_ESTIMATE
+        extended = quanta > expected
+        if extended:
+            expected += POST_HOME_EXTRA_QUANTA
         if queue == 0:
-            self._notice(f'Post-Home storage queue empty (+{elapsed} quanta since Home)')
+            self._notice(f'Post-Home storage queue empty ({quanta} quanta)')
             self.close()
         elif quanta >= self.next_storage_step:
-            self.next_storage_step = self.home_at + (elapsed // REPORT_STEP + 1) * REPORT_STEP
+            self.next_storage_step = (quanta // REPORT_STEP + 1) * REPORT_STEP
             count = 'unavailable' if queue is None else str(queue)
-            self._notice(f'Post-Home storage: +{elapsed} quanta (typ. {POST_HOME_QUANTA_RANGE}) · queue {count}')
+            phase = 'Extended Post-Home storage' if extended else 'Post-Home storage'
+            self._notice(f'{phase}: {quanta}/~{expected} quanta · queue {count}')
 
     def _close_hooks(self):
         m = self.machine()

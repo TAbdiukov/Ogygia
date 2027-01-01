@@ -110,7 +110,9 @@ def test_ot756_java_transfer_has_queue_step_and_shows_estimated_storage_progress
     update(ui, stage='cleanup', queue_check=True, queue_length=7, completed=['queue'],
            storage_commits=256, storage_phase='Reclaiming', storage_percent=72)
     assert panel.progress.fraction == .72
-    assert panel.progress.storage_status == 'Reclaiming · ~72%'
+    assert panel.progress.storage_status == 'Reclaiming · ~72% · 256+ storage commits'
+    ui.dismiss_file_transfer()
+    assert panel.progress.compact_status == 'Reclaiming · ~72% · 256+ storage commits'
     assert panel.progress.queue_status == 'Queue 7'
 
 

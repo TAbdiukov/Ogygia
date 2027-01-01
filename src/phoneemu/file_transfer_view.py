@@ -200,12 +200,15 @@ class TransferView:
 
     @property
     def storage_status(self):
-        if self.stage == 'cleanup' and self.storage_percent is not None:
-            return f'{self.storage_phase} · ~{self.storage_percent}%'
-        if self.stage not in ('waiting', 'cleanup') or self.storage_commits is None:
+        if self.stage not in ('waiting', 'cleanup'):
             return None
-        count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
-        return f'{count} storage commits'
+        parts = []
+        if self.stage == 'cleanup' and self.storage_percent is not None:
+            parts.append(f'{self.storage_phase} · ~{self.storage_percent}%')
+        if self.storage_commits is not None:
+            count = f'{self.storage_commits:,}+' if self.storage_commits else '0'
+            parts.append(f'{count} storage commits')
+        return ' · '.join(parts) or None
 
     @property
     def queue_status(self):

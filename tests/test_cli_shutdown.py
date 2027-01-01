@@ -18,7 +18,7 @@ def shutdown_cli(monkeypatch, tmp_path):
                             recovery_actions=[], restart_results=[])
 
     class Session:
-        def __init__(self, firmware, config, output, categories, stop_at):
+        def __init__(self, firmware, config, output, categories, stop_at, *, startup_mode):
             self.at = SimpleNamespace()
             self.machine = SimpleNamespace(model_id='lg-w5200', at=self.at, display=object(),
                                            firmware=SimpleNamespace(sha256='fixture'),
@@ -41,7 +41,7 @@ def shutdown_cli(monkeypatch, tmp_path):
             events.append(('capture_trap', reason))
             self.trap_reason = reason
 
-        def restart(self, action, ui, *, protected_inputs):
+        def restart(self, action, ui, *, protected_inputs, startup_mode=None, startup_preferences=None):
             events.append(action)
             if not state.restart_results.pop(0):
                 return False
@@ -62,8 +62,9 @@ def shutdown_cli(monkeypatch, tmp_path):
 
     class UI:
         def __init__(self, display, inputs, *, emulation_config, host_settings=None,
-                     internet_supported=False):
-            assert not internet_supported
+                     internet_supported=False, startup_optimizations=False):
+            assert not internet_supported and not startup_optimizations
+            self.spec = SimpleNamespace(startup_optimizations=False)
             state.ui = self
 
         def set_savestates(self, store): self.savestates = store

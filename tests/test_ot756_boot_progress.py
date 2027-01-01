@@ -13,6 +13,10 @@ from test_ot756_host_media import host_case  # noqa:F401
 from test_ot756_cli_defaults import window_fixture
 
 
+STORAGE_EXPECTATION = ('Post-Home storage expected: 20000 quanta; '
+                       'extended work adds 40000 (60000 total)')
+
+
 def cpu(m):return export_context(m.cpu.save())
 
 
@@ -134,14 +138,15 @@ def test_controlled_home_requires_actual_entry_return_and_committed_owner_withou
     hook(o,m,progress.RETURN);assert o.returned is not None
     m.quanta=home_quantum-500;o.after_epoch();assert not messages
     m.write(p[1],header);m.quanta=home_quantum;o.after_epoch()
-    assert messages==['[OT756] Native Home initialization stage reached']
+    assert messages==['[OT756] Native Home initialization stage reached',
+                      '[OT756] ' + STORAGE_EXPECTATION]
     assert o.home_at == home_quantum and not o.hooks and progress.reporter(m) is o
     set_queue(m, 0)
     m.quanta = home_quantum + 1
     o.after_epoch()
-    assert messages[-1] == '[OT756] Post-Home storage queue empty (+1 quanta since Home)'
+    assert messages[-1] == f'[OT756] Post-Home storage queue empty ({home_quantum + 1} quanta)'
     assert o.closed and progress.reporter(m) is None
-    m.quanta=(home_quantum//5000+1)*5000;o.after_epoch();assert len(messages)==2
+    m.quanta=(home_quantum//5000+1)*5000;o.after_epoch();assert len(messages)==3
     progress.detach(m)
 
 
@@ -161,7 +166,11 @@ def test_post_home_uses_real_queue_length_and_continues_past_estimate(controlled
     m.quanta = home + 10000
     o.after_epoch()
     set_queue(m, 1)
-    m.quanta = home + 55000
+    m.quanta = home + 20000
+    o.after_epoch()
+    m.quanta = home + 25000
+    o.after_epoch()
+    m.quanta = home + 65000
     o.after_epoch()
     assert not o.closed
     set_queue(m, 0)
@@ -169,10 +178,13 @@ def test_post_home_uses_real_queue_length_and_continues_past_estimate(controlled
     o.after_epoch()
     assert messages == [
         '[OT756] Native Home initialization stage reached',
-        '[OT756] Post-Home storage: +5000 quanta (typ. 30000–50000) · queue unavailable',
-        '[OT756] Post-Home storage: +10000 quanta (typ. 30000–50000) · queue 75',
-        '[OT756] Post-Home storage: +55000 quanta (typ. 30000–50000) · queue 1',
-        '[OT756] Post-Home storage queue empty (+55128 quanta since Home)',
+        '[OT756] ' + STORAGE_EXPECTATION,
+        '[OT756] Post-Home storage: 59506/~74506 quanta · queue unavailable',
+        '[OT756] Post-Home storage: 64506/~74506 quanta · queue 75',
+        '[OT756] Post-Home storage: 74506/~74506 quanta · queue 1',
+        '[OT756] Extended Post-Home storage: 79506/~114506 quanta · queue 1',
+        '[OT756] Extended Post-Home storage: 119506/~114506 quanta · queue 1',
+        '[OT756] Post-Home storage queue empty (119634 quanta)',
     ]
     assert o.closed and progress.reporter(m) is None
     progress.detach(m)
@@ -267,15 +279,16 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
     monkeypatch.setattr(machine, 'run', run)
     _, result, status, _ = session.run_windowed(machine, settings, max_quanta=1)
     assert (result, status) == ('budget_exhausted', 2)
-    assert ui.statuses[:8] == [
+    assert ui.statuses[:9] == [
         'Starting original firmware',
         'Boot progress: 5000/~70000 quanta',
         'Camera startup animation stage reached',
         'Camera startup animation stage reached · 10000/~70000 quanta',
         'Native Home initialization stage reached',
-        'Post-Home storage: +1 quanta (typ. 30000–50000) · queue 9',
-        'Post-Home storage: +5000 quanta (typ. 30000–50000) · queue 9',
-        'Post-Home storage queue empty (+5128 quanta since Home)',
+        STORAGE_EXPECTATION,
+        'Post-Home storage: 10001/~30000 quanta · queue 9',
+        'Post-Home storage: 15000/~30000 quanta · queue 9',
+        'Post-Home storage queue empty (15128 quanta)',
     ]
     assert progress.reporter(machine) is None
     assert capsys.readouterr().out.splitlines() == [
@@ -283,9 +296,10 @@ def test_window_routes_quanta_and_stages_through_status(controlled_library, monk
         '[OT756] Camera startup animation stage reached',
         '[OT756] Boot progress: 10000/~70000 quanta',
         '[OT756] Native Home initialization stage reached',
-        '[OT756] Post-Home storage: +1 quanta (typ. 30000–50000) · queue 9',
-        '[OT756] Post-Home storage: +5000 quanta (typ. 30000–50000) · queue 9',
-        '[OT756] Post-Home storage queue empty (+5128 quanta since Home)',
+        '[OT756] ' + STORAGE_EXPECTATION,
+        '[OT756] Post-Home storage: 10001/~30000 quanta · queue 9',
+        '[OT756] Post-Home storage: 15000/~30000 quanta · queue 9',
+        '[OT756] Post-Home storage queue empty (15128 quanta)',
     ]
 
 

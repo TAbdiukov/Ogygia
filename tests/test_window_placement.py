@@ -129,7 +129,7 @@ def test_native_rectangles_must_match_sdl_client_coordinate_units(monkeypatch, s
             placement._windows_frame_insets(pg)
 
 
-@pytest.mark.parametrize('work_height,scale', [(655, 3), (654, 2), (680, 3)])
+@pytest.mark.parametrize('work_height,scale', [(815, 4), (814, 3), (840, 4)])
 def test_auto_uses_the_largest_fitting_ot756_scale_at_the_decoration_boundary(
         monkeypatch, work_height, scale):
     monkeypatch.setenv('SDL_VIDEODRIVER', 'dummy')
@@ -161,13 +161,13 @@ def test_measured_auto_capacity_does_not_change_an_explicit_manual_scale(monkeyp
     from test_phone_window import fixture_display
     display = fixture_display((128, 160))
     display.config.update(scale=2, startup_logo=False)
-    monkeypatch.setattr(placement, 'startup_work_area', lambda pg: (0, 0, 1280, 680))
+    monkeypatch.setattr(placement, 'startup_work_area', lambda pg: (0, 0, 1280, 840))
     monkeypatch.setattr(placement, 'window_frame_insets', lambda pg, area: (8, 31, 8, 8))
     ui = SharedPhoneWindow(display, spec=OT756_WINDOW)
     try:
         assert ui.scale_mode == display.config['scale'] == ui.scale == 2
         ui.set_option('display.scale', 'auto')
-        assert ui.scale == 3
+        assert ui.scale == 4
     finally:
         ui.close()
 

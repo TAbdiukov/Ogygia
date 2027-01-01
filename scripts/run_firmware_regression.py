@@ -156,6 +156,7 @@ class Journal:
                         trace=report.longreprtext)
 
     def pytest_collection_finish(self, session):
+        self.record("progress_total", count=len(session.items))
         if session.config.option.collectonly:
             self.record("collected", count=len(session.items))
 
@@ -175,19 +176,87 @@ def pytest_child(log, args):
     if hasattr(signal, "SIGBREAK"):
         signal.signal(signal.SIGBREAK, signal.default_int_handler)
     import pytest
+
+    class ChildJournal(Journal):
+        @pytest.hookimpl(optionalhook=True)
+        def pytest_xdist_node_collection_finished(self, node, ids):
+            # Every worker collects the same suite. This is the suite total,
+            # rather than the sum of all worker inventories.
+            self.record("progress_total", count=len(ids))
+
     with Path(log).open("w", encoding="utf-8") as stream:
-        return int(pytest.main(args, plugins=[Journal(stream)]))
+        return int(pytest.main(args, plugins=[ChildJournal(stream)]))
 
 
-def run_pytest(command, env, log):
+class Progress:
+    """Tail complete journal records and replace one console line per percent."""
+
+    def __init__(self, journal, stream):
+        self.journal, self.stream = journal, stream
+        self.offset = 0
+        self.total = None
+        self.completed = set()
+        self.finished = False
+        self.collected_only = False
+        self.previous = None
+        self.width = 0
+        self.update()
+
+    def update(self):
+        if self.journal.is_file():
+            with self.journal.open("rb") as events:
+                events.seek(self.offset)
+                for line in events:
+                    if not line.endswith(b"\n"):
+                        break  # The child may still be writing this record.
+                    self.offset += len(line)
+                    event = json.loads(line)
+                    if event["event"] == "progress_total":
+                        self.total = event["count"]
+                    elif event["event"] == "test":
+                        self.completed.add(event["nodeid"])
+                    elif event["event"] == "collected":
+                        self.collected_only = True
+                    elif event["event"] == "finished":
+                        self.finished = event["exit_code"] in (0, 1)
+        count = len(self.completed)
+        if self.total is None:
+            percent, detail = 0, "collecting tests"
+        else:
+            percent = min(99, 100 * count // self.total) if self.total else 0
+            if self.finished and (count >= self.total or self.collected_only):
+                percent = 100
+            detail = f"{count}/{self.total} tests"
+        key = percent, self.total
+        if key != self.previous:
+            line = f"Pytest progress: {percent:3d}% ({detail})"
+            self.stream.write("\r" + line.ljust(self.width))
+            self.stream.flush()
+            self.previous, self.width = key, len(line)
+
+    def close(self):
+        self.update()
+        self.stream.write("\n")
+        self.stream.flush()
+
+
+def run_pytest(command, env, log, *, progress=True):
     windows = os.name == "nt"
     group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if windows
              else {"start_new_session": True})
     with log.open("wb") as stream:
         with subprocess.Popen(command, cwd=ROOT, env=env, stdout=stream,
                               stderr=subprocess.STDOUT, **group) as child:
+            display = Progress(log.with_name("events.jsonl"), sys.stdout) if progress else None
             try:
-                code = child.wait()
+                while True:
+                    if display is not None:
+                        display.update()
+                    try:
+                        code = child.wait(timeout=0.2)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
                 return 130 if code in (-signal.SIGINT, 0xC000013A) else code
             except KeyboardInterrupt:
                 if child.poll() is None:
@@ -200,6 +269,9 @@ def run_pytest(command, env, log):
                     except (OSError, KeyboardInterrupt, subprocess.TimeoutExpired):
                         child.terminate()
                 return 130
+            finally:
+                if display is not None:
+                    display.close()
 
 
 def summarize_events(path):
@@ -308,6 +380,8 @@ def main(argv=None):
     parser.add_argument("--verify-only", action="store_true", help="Verify firmware and save the inventory without running tests")
     parser.add_argument("--workers", type=int,
                         help="Set the pytest worker count. Defaults to automatic selection.")
+    parser.add_argument("--no-progress", action="store_true",
+                        help="Hide the single-line pytest percentage display")
     args = parser.parse_args(argv)
     if sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 15):
         parser.error("Use the repository's CPython 3.15 development environment")
@@ -392,7 +466,7 @@ def main(argv=None):
         if args.workers is None and not xdist:
             print("Install the project's [dev] dependencies to enable parallel firmware tests.", flush=True)
         print(f"Running pytest with {workers} worker(s). Follow {output / 'console.log'}", flush=True)
-        pytest_code = run_pytest(command, env, output / "console.log")
+        pytest_code = run_pytest(command, env, output / "console.log", progress=not args.no_progress)
     results = summarize_events(output / "events.jsonl")
     exit_code = 130 if results["interrupted"] and pytest_code == 2 else pytest_code
     status = {0: "collected" if results["collected"] is not None else "passed",
