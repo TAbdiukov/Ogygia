@@ -1,0 +1,89 @@
+{
+  "$schema": "../schema.json",
+  "schema_version": 1,
+  "id": "alcatel-ot311",
+  "display_name": "Alcatel OT-311",
+  "release_year": 2001,
+  "entrypoints": {
+    "cli": "ot311.cli:main",
+    "parser": "ot311.cli:build_parser",
+    "machine": "ot311.machine:OT311Machine",
+    "settings": "ot311.profile:load_profile",
+    "detector": "ot311.firmware:is_ot311",
+    "image_identity": "ot311.firmware:is_ot311",
+    "firmware_preview": "ot311.preview:capture_preview"
+  },
+  "cpu": {
+    "architecture": "ARMv4T",
+    "backend": "TI925T",
+    "backend_policy": "ARMv4T-compatible execution; not a silicon identification",
+    "silicon": null,
+    "silicon_confidence": "UNKNOWN",
+    "silicon_hypothesis": "ARM7TDMI",
+    "silicon_hypothesis_confidence": "TENTATIVE",
+    "endianness": "little",
+    "clock_hz": null,
+    "confidence": "STRONG INFERENCE",
+    "implementation": "src/ot311/machine.py:OT311Machine",
+    "evidence": ["docs/devices/alcatel-ot311/firmware-identification.md", "docs/devices/alcatel-ot311/runtime-discoveries.md"]
+  },
+  "firmware": {
+    "formats": ["raw OT-311 vector layout at file offset 0", "7z archive containing that raw image"],
+    "bundled": false,
+    "automatic_detection": true,
+    "compatibility_sha256": "3289063dcb3a5ff87413c07dec833d5e7164d1b3d145befb3c8f9213e0d49579",
+    "archive_sha256": "5254dbd159a0ab0dd061a33e29857abf3900698b892c52edd7990d0d6ba22320",
+    "limits": "Automatic detection owns the observed vector table. The validated repair dump is 0x1A0000 bytes and omits the high 0x03DA0000-0x03DFFFFF code that early boot calls. A later complete 2 MiB image with the same vectors can be mapped without inventing those missing bytes.",
+    "confidence": "CONFIRMED",
+    "implementation": "src/ot311/firmware.py:is_ot311; src/ot311/machine.py:OT311Machine",
+    "evidence": ["docs/devices/alcatel-ot311/firmware-identification.md", "docs/devices/alcatel-ot311/truncated-image-evidence.md"]
+  },
+  "memory": [
+    {
+      "name": "Code window at 0x03C00000, reset-visible low alias and scatter-loaded RAM",
+      "confidence": "STRONG INFERENCE",
+      "implementation": "src/ot311/machine.py:OT311Machine",
+      "symbol_authority": "src/ot311/hardware.py",
+      "evidence": ["docs/devices/alcatel-ot311/memory-map.csv", "docs/devices/alcatel-ot311/runtime-discoveries.md"]
+    }
+  ],
+  "peripherals": [
+    {
+      "name": "Exact-width MMIO window at 0x06000000",
+      "confidence": "CONFIRMED",
+      "limits": "Halfword reset writes are observed. Unknown reads trap. Reset-cause 0x06000818 is a TENTATIVE cold-boot input. Display, keypad and timers remain unidentified.",
+      "implementation": "src/ot311/devices.py:Devices",
+      "evidence": ["docs/devices/alcatel-ot311/runtime-discoveries.md"]
+    }
+  ],
+  "hle": [
+    {
+      "name": "Strict unknown MMIO and missing high-image diagnostics",
+      "confidence": "CONFIRMED",
+      "limits": "No blanket MMIO zero fallback. Fetches into the unsupplied 0x03DA0000 window stop with the missing-image diagnostic. Native GUI and key milestones remain open.",
+      "implementation": "src/ot311/machine.py:OT311Machine; src/ot311/devices.py:Devices",
+      "evidence": ["docs/devices/alcatel-ot311/bring-up-policy.md", "docs/devices/alcatel-ot311/truncated-image-evidence.md"]
+    }
+  ],
+  "host_defaults": {
+    "numpad_arrangement": "phone",
+    "rotation_controls": false,
+    "rotation": 0,
+    "screen_palette": "ot311",
+    "save_state_directory": "savestates",
+    "timing_mode": "deterministic",
+    "native_poll_cache": false,
+    "allow_any_input": false
+  },
+  "model_settings": {
+    "example": "profiles/alcatel-ot311.json",
+    "reference": "docs/devices/alcatel-ot311/README.md",
+    "policy": "OT-311 profile fields are validated by OT311Profile. Reset-cause is a TENTATIVE virtual input. Native GUI, keypad, flash commands and save states remain open."
+  },
+  "documentation": {
+    "index": "docs/devices/alcatel-ot311/README.md",
+    "status": "docs/devices/alcatel-ot311/backlog.md",
+    "runtime": "docs/devices/alcatel-ot311/runtime-discoveries.md",
+    "shared": "docs/shared/README.md"
+  }
+}

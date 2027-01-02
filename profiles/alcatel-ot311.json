@@ -1,0 +1,11 @@
+{
+  "machine": "alcatel-ot311",
+  "backend": "TI925T",
+  "image_base": 62914560,
+  "reset_cpsr": 211,
+  "quantum": 10000,
+  "reset_cause": 1,
+  "cold_memory_flags": 0,
+  "board_status": 0,
+  "mode": "strict"
+}

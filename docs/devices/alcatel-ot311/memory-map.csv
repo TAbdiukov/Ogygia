@@ -1,0 +1,7 @@
+start,size,type,permissions,confidence,evidence,limits
+0x00000000,0x1000,Reset-visible image window then low RAM,RX then RWX,STRONG INFERENCE,Native scatter store and remap; runtime-discoveries.md,Physical remap mechanism UNKNOWN
+0x00001000,0x5F000,Low RAM covering observed copies SP and clears,RWX,STRONG INFERENCE,Scatter destinations 0x2B00/0x3200 and SP 0x3D7C,Physical capacity UNKNOWN; mapped extent is emulator policy
+0x03C00000,0x1A0000,Supplied repair image,RX,CONFIRMED,Dump length and reset/scatter literals,High 0x03DA0000 window absent from this dump
+0x03DA0000,0x60000,Missing high image window,unmapped,CONFIRMED,Thumb calls and runtime fetch at 0x03DFC248,Do not invent or FF-fill these bytes
+0x03000000,0x100000,Main RAM covering scatter destination 0x03060000,RWX,STRONG INFERENCE,Native copy to 0x03060000 and zero fill through 0x0305FFFC,Physical RAM size UNKNOWN; mapped extent is emulator policy
+0x06000000,0x10000,MMIO window,exact-width device,CONFIRMED,Reset STRH block and later halfword reads,Unknown reads trap; register map incomplete

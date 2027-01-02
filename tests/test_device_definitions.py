@@ -7,16 +7,18 @@ from phoneemu import device_definition as definitions
 
 
 def test_bundled_models_and_entrypoints_are_discoverable_and_immutable():
-    assert definitions.device_ids() == ('alcatel-ot208', 'alcatel-ot715', 'alcatel-ot756', 'lg-w5200')
+    assert definitions.device_ids() == (
+        'alcatel-ot208', 'alcatel-ot311', 'alcatel-ot715', 'alcatel-ot756', 'lg-w5200')
     for device_id in definitions.device_ids():
         contract = definitions.get_device_definition(device_id)
         assert contract.id == device_id
         assert callable(definitions.load_device_entrypoint(device_id, 'machine'))
         assert callable(definitions.load_device_entrypoint(device_id, 'settings'))
-        assert callable(definitions.load_device_entrypoint(device_id, 'firmware_preview'))
-        assert contract.media_extensions
-        assert callable(definitions.load_device_entrypoint(device_id, 'media_library'))
-        assert callable(definitions.load_device_entrypoint(device_id, 'media_render'))
+        if 'firmware_preview' in contract.entrypoints:
+            assert callable(definitions.load_device_entrypoint(device_id, 'firmware_preview'))
+        if contract.media_extensions:
+            assert callable(definitions.load_device_entrypoint(device_id, 'media_library'))
+            assert callable(definitions.load_device_entrypoint(device_id, 'media_render'))
         parser = definitions.load_device_entrypoint(device_id, 'parser')()
         assert parser.parse_args(['external-firmware.bin', '--headless']).headless
         with pytest.raises(TypeError):

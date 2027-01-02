@@ -1,8 +1,9 @@
 # CPU backend and ARM7 compatibility
 
-All three bundled phones select Unicorn TI925T, wrapped by `phoneemu.cpu.UnicornCPU`.
-The shared interface also supports ARM926 selection for separate model/fixture
-use. Complete Unicorn contexts preserve CPSR and banked registers for callbacks
+LG W5200, OT-715, OT-756 and OT-311 select Unicorn TI925T, wrapped by
+`phoneemu.cpu.UnicornCPU`. OT-208 selects ARM926 for its observed ARMv5+
+instructions. The shared interface also supports ARM926 selection for
+separate model/fixture use. Complete Unicorn contexts preserve CPSR and banked registers for callbacks
 and optional model-owned HLE task scheduling. Each model supplies an explicit
 reset state; firmware then installs its own runtime CPSR and stacks. The LG
 model does not preset its firmware's eventual CPSR value of 0xD3.

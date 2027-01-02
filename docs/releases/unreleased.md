@@ -135,6 +135,13 @@ Changes since [v0.4.0](v0.4.0.md).
   reference.
   [OT-208 controls](../devices/alcatel-ot208/README.md#controls-and-host-features)
 
+## Alcatel OT-311
+
+- **Bring-up intake.** Ogygia recognizes the external KJ155000 repair dump and
+  its original `.7z`, executes native reset and scatter-load, and stops at the
+  missing `0x03DA0000` image window. Native GUI and keypad remain open.
+  [OT-311 operating guide](../devices/alcatel-ot311/README.md)
+
 ## Research
 
 ### LG W5200

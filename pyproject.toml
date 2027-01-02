@@ -32,6 +32,7 @@ phoneemu = ["branding/*.png", "branding/*.ico", "branding/*.svg"]
 "share/ogygia/devices/alcatel-ot208" = ["devices/alcatel-ot208/definition.json", "devices/alcatel-ot208/language-guide.json", "devices/alcatel-ot208/no-sim-guide.json"]
 "share/ogygia/devices/alcatel-ot715" = ["devices/alcatel-ot715/definition.json", "devices/alcatel-ot715/language-guide.json"]
 "share/ogygia/devices/alcatel-ot756" = ["devices/alcatel-ot756/definition.json", "devices/alcatel-ot756/language-guide.json"]
+"share/ogygia/devices/alcatel-ot311" = ["devices/alcatel-ot311/definition.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

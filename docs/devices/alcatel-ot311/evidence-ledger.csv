@@ -1,0 +1,16 @@
+id,claim,confidence,evidence,limits
+OT311-I01,Raw KJ155000 repair dump is 1703936 bytes,CONFIRMED,SHA-256 3289063dcb3a5ff87413c07dec833d5e7164d1b3d145befb3c8f9213e0d49579,Identity is independent of filename extension
+OT311-I02,Original 7z archive is 977561 bytes and contains the same raw dump,CONFIRMED,SHA-256 5254dbd159a0ab0dd061a33e29857abf3900698b892c52edd7990d0d6ba22320,Archive member name is not used as identity
+OT311-I03,No IDA/Hex-Rays C export was supplied with this intake,CONFIRMED,External placeholder C SHA-256 a0e16ba8978ecdaf014c9aba7cc1348c4e58708d15ed83183bca3a724842f3e9,Scanner C inventories are empty; placeholder is not firmware evidence
+OT311-C01,Image executes little-endian ARM and Thumb from reset,STRONG INFERENCE,Vector table at file 0; native reset to 0x03C01198; later CPSR 0xF3,Historical CPU core and revision UNKNOWN
+OT311-C02,TI925T is the matching already-supported Unicorn backend,STRONG INFERENCE,ARM/Thumb boot and BX interworking; no executed ARMv5 BLX on the observed path,Exact silicon remains UNKNOWN
+OT311-M01,Runtime image maps at 0x03C00000,CONFIRMED,Reset literals 0x03C01198 and scatter sources in the same window,Physical bus decode UNKNOWN
+OT311-M02,Reset-visible page 0 aliases the image then remaps to RAM on the first protected store,STRONG INFERENCE,Native scatter store to 0; remap retry; copied 0x458 bytes match,Physical remap register UNKNOWN
+OT311-B01,Scatter copies four blocks and zeros observed RAM ranges,CONFIRMED,Table at 0x03C257EC; runtime copies match source bytes,Later clears outside the observed ranges remain unchecked
+OT311-P01,Early boot writes halfword MMIO in the 0x06000000 window,CONFIRMED,43 native STRH operations from the reset handler,Register meanings UNKNOWN
+OT311-P02,Cold configuration reads 0x06000818 0x0600080C and 0x060080D4,CONFIRMED,Thumb function 0x03C1CD7A,Returned values on hardware UNKNOWN
+OT311-V01,Reset-cause bit 0 selects the observed store-and-return path,TENTATIVE,Native bit-0 test after the three reads; profile reset_cause=1,Physical cause encoding UNKNOWN
+OT311-X01,Supplied dump omits code at 0x03DA0000-0x03DFFFFF that early boot calls,CONFIRMED,1859 high Thumb calls; runtime PC 0x03DFC248; file ends at 0x03D9FFFF when mapped at 0x03C00000,A complete 2 MiB image was not supplied
+OT311-D01,OT-311 LCD palette is ot311,CONFIRMED,docs/shared/screen-palettes.md,Framebuffer layout and 96x65 drive remain UNKNOWN
+OT311-G01,Native first GUI frame,UNKNOWN,,Blocked by the missing high image and unidentified LCD path
+OT311-K01,One physical key causes a firmware UI transition,UNKNOWN,,Key matrix and native GUI remain unidentified

@@ -50,7 +50,7 @@ def launch_settings(source):
     if not locked:
         settings.append(LaunchSetting('startup-settings', 'Startup optimizations',
                                       ((None, 'Use phone preference'), *zip(MODES, MODE_LABELS))))
-    if device in ('lg-w5200', 'alcatel-ot715'):
+    if device in ('lg-w5200', 'alcatel-ot715', 'alcatel-ot311'):
         settings.append(LaunchSetting('screen_palette', 'Screen palette',
                                       ((None, 'Use phone preference'), (DEVICE_DEFAULT, 'Device default'),
                                        *((name, colors[0]) for name, colors in SCREEN_PALETTES.items()))))

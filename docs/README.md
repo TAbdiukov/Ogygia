@@ -22,6 +22,9 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
   verified native virtual-shutdown route. See the
   [OT-208 operating guide](devices/alcatel-ot208/README.md) and
   [runtime milestones](devices/alcatel-ot208/runtime-feature-milestones.md).
+- Experimental OT-311 bring-up loads the external repair dump or its 7z
+  archive, executes native reset and scatter-load, and stops at the missing
+  high image window. See the [OT-311 operating guide](devices/alcatel-ot311/README.md).
 - [Alcatel OT-756 operating guide](devices/alcatel-ot756/README.md): firmware identity, launch/settings, controls, storage, diagnostic tools and a topic-based evidence index.
 - [OT-756 file, logging and UART quick reference](devices/alcatel-ot756/quick-reference.md) covers WAP uploads, XHTML storage, WMLScript hex readouts, physical OBEX over IrDA, and emulator logging and UART I/O.
 - [OT-756 handset upload guide](devices/alcatel-ot756/handset-file-upload.md) covers the WAP receiver, XHTML form and typed file URI.
@@ -71,6 +74,8 @@ scenario you are validating.
 | Alcatel OT-756 | `OT756_FIRMWARE` |
 | Alcatel OT-208 locked image | `OT208_FIRMWARE` |
 | Alcatel OT-208 ALNL1 unlocked package | `OT208_UNLOCKED_FIRMWARE` |
+| Alcatel OT-311 repair dump | `OT311_FIRMWARE` |
+| Alcatel OT-311 repair archive | `OT311_ARCHIVE` |
 
 ### Running firmware regression
 
@@ -85,7 +90,7 @@ process and its workers use that interpreter. The runner defaults to
 
 The optional directory argument replaces the default search of the current
 directory's `firmware` folder and `C:\firmware` on Windows. The recursive
-search matches the five supported test inputs by SHA-256 regardless of
+search matches the supported test inputs by SHA-256 regardless of
 filename. For OT-208 ALNL1, it also verifies the component hashes and the
 composed image of a supplied scatter directory. The test process receives
 the verified paths. Missing inputs require interactive approval, or

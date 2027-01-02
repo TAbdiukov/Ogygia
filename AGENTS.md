@@ -37,3 +37,4 @@ keep the milestone in diagnostic artifacts and omit it from console output.
 - [Alcatel OT-715](docs/devices/alcatel-ot715/README.md)
 - [Alcatel OT-756](docs/devices/alcatel-ot756/README.md)
 - [Alcatel OT-208](docs/devices/alcatel-ot208/README.md)
+- [Alcatel OT-311](docs/devices/alcatel-ot311/README.md)

@@ -260,6 +260,7 @@ def test_dashboard_ot715_sim_defaults_to_inserted_and_respects_saved_choices(tmp
                             'startup-settings', 'enable-internet')),
     ('alcatel-ot208', 'Locked', ()),
     ('alcatel-ot208', 'Unlocked', ('sim', 'startup-settings')),
+    ('alcatel-ot311', None, ('sim', 'startup-settings', 'screen_palette')),
 ])
 def test_dashboard_offers_only_supported_launch_settings(device_id, variant, names):
     source = FirmwareSource(Path('firmware.bin'), device_id, device_id, variant=variant)

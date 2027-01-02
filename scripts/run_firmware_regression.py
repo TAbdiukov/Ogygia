@@ -39,6 +39,10 @@ INPUTS = (
                   "899bcb9800241602227efc53a38bde33661ed2513c4aa74c8e9209e98102a5b0"),
     FirmwareInput("OT208_UNLOCKED_FIRMWARE", "Alcatel OT-208 ALNL1", 2044838,
                   "6ea75ffe3791f793e8bdb266511de2036b1972e92b1575cfec309d43f03b3d05"),
+    FirmwareInput("OT311_FIRMWARE", "Alcatel OT-311 KJ155000", 1703936,
+                  "3289063dcb3a5ff87413c07dec833d5e7164d1b3d145befb3c8f9213e0d49579"),
+    FirmwareInput("OT311_ARCHIVE", "Alcatel OT-311 KJ155000 archive", 977561,
+                  "5254dbd159a0ab0dd061a33e29857abf3900698b892c52edd7990d0d6ba22320"),
 )
 UNLOCKED = "OT208_UNLOCKED_FIRMWARE"
 
