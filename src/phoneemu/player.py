@@ -278,11 +278,16 @@ class Player(LibraryWindow):
             self.select_device(self.device_tabs[(index + step) % len(self.device_tabs)])
         elif event.key in (pg.K_UP, pg.K_DOWN):
             step = 1 if event.key == pg.K_DOWN else -1
-            selection = self.guest.step(self.track, step)
+            selection = self.guest.step(self.track if self.has_guest_track else None, step)
             if selection is not None:
                 track, row = selection
                 self.select(track)
                 self.first = min(max(self.first, row - self.visible + 1), row)
+        elif event.key in (pg.K_LEFT, pg.K_RIGHT) and self.guest.has_headings:
+            group = self.guest.group_for(self.track) if self.has_guest_track else self.guest.groups[0]
+            if group is not None:
+                self.guest.set_collapsed(group, event.key == pg.K_LEFT)
+                self._reveal_group(group)
 
     def scroll(self, amount):
         self.first = min(max(0, self.first + amount), max(0, len(self.guest.rows) - self.visible))
@@ -398,18 +403,40 @@ class Player(LibraryWindow):
         for index, track in enumerate(visible_rows):
             row = pg.Rect(x, row_top + 33 * index, width, 29)
             if isinstance(track, SoundGroup):
-                self.paint_text(track.name or 'Other sounds', row.x, row.y + 5, width=row.width)
+                pg.draw.rect(self.screen, PANEL, row, border_radius=4)
+                self._draw_disclosure(row.x + 8, row.centery, not self.guest.is_collapsed(track))
+                self.paint_text(track.name or 'Other sounds', row.x + 22, row.y + 5,
+                                width=row.width - 28)
+                self.buttons.append((row, lambda group=track: self.toggle_group(group)))
                 continue
             pg.draw.rect(self.screen, PANEL, row, border_radius=4)
             if self.track is track:
                 pg.draw.rect(self.screen, BORDER, row, 1, border_radius=4)
-            self.paint_text(track.name, row.x + 10, row.y + 7, font=self.small,
-                            width=row.width - 18, color=ACCENT if self.track is track else MUTED)
+            indent = 22 if self.guest.has_headings else 10
+            self.paint_text(track.name, row.x + indent, row.y + 7, font=self.small,
+                            width=row.width - indent - 8, color=ACCENT if self.track is track else MUTED)
             self.buttons.append((row, lambda track=track: self.select(track)))
         if len(self.guest.rows) > self.visible:
-            count = len(self.guest.tracks)
+            count = sum(not isinstance(row, SoundGroup) for row in self.guest.rows)
             label = f'{before + 1}–{after} of {count}' if before < after else f'{count} sounds'
             self.paint_text(label, x, height - 48, font=self.small, color=MUTED, width=width)
+
+    def toggle_group(self, group):
+        self.guest.toggle(group)
+        self._reveal_group(group)
+
+    def _reveal_group(self, group):
+        row = next((index for index, item in enumerate(self.guest.rows) if item is group), None)
+        if row is not None and (row < self.first or row >= self.first + self.visible):
+            self.first = row
+        self.dirty = True
+
+    def _draw_disclosure(self, x, y, expanded):
+        if expanded:
+            points = ((x, y - 2), (x + 8, y - 2), (x + 4, y + 4))
+        else:
+            points = ((x, y - 4), (x, y + 4), (x + 6, y))
+        self.pg.draw.polygon(self.screen, MUTED, points)
 
     def close(self):
         self.stop()

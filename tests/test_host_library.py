@@ -701,6 +701,18 @@ def test_guest_catalogue_keeps_untagged_tracks_and_omits_headings_for_flat_libra
     assert catalogue.page(0, 3) == ((catalogue.groups[0], ringtone), 0, 1)
     assert catalogue.page(3, 3) == ((game, catalogue.groups[2], unnamed), 1, 3)
 
+    catalogue.toggle(catalogue.groups[0])
+    assert catalogue.rows == (catalogue.groups[0], catalogue.groups[1], game,
+                              catalogue.groups[2], unnamed)
+    assert catalogue.step(None, 1) == (game, 2)
+    assert catalogue.step(ringtone, 1) == (game, 2)
+    assert catalogue.step(game, -1) == (game, 2)
+    assert catalogue.page(0, 3) == ((catalogue.groups[0], catalogue.groups[1], game), 0, 1)
+    catalogue.toggle(catalogue.groups[1])
+    catalogue.toggle(catalogue.groups[2])
+    assert catalogue.step(game, 1) is None
+    assert catalogue.page(0, 3) == (catalogue.groups, 0, 0)
+
     flat = GuestCatalogue((unnamed,))
     assert flat.page(0, 3) == ((unnamed,), 0, 1)
     assert GuestCatalogue().step(None, 1) is None
@@ -730,7 +742,12 @@ def test_player_browses_grouped_sounds_without_selecting_headings(sdl, monkeypat
             return labels[3:]
 
         assert visible_sounds() == ['Ringtones', 'Alpha.seq', 'Zulu.vox', '1–2 of 4']
-        assert not any(rect.collidepoint((202, 225)) for rect, _ in window.buttons)
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=(202, 225)))
+        assert window.guest.is_collapsed(window.guest.groups[0])
+        assert window.track is None
+        assert visible_sounds() == ['Ringtones', 'Games', 'Bonus.vox', 'Race.vox']
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=(202, 225)))
+        assert not window.guest.is_collapsed(window.guest.groups[0])
         for track in (alpha, zulu, bonus):
             window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_DOWN, mod=0))
             assert window.track is track
@@ -739,6 +756,21 @@ def test_player_browses_grouped_sounds_without_selecting_headings(sdl, monkeypat
         assert visible_sounds() == ['Zulu.vox', 'Games', 'Bonus.vox', 'Race.vox', '2–4 of 4']
         window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_UP, mod=0))
         assert window.track is zulu
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_LEFT, mod=0))
+        assert window.guest.is_collapsed(window.guest.groups[0])
+        assert window.track is zulu
+        window.first = 0
+        assert visible_sounds() == ['Ringtones', 'Games', 'Bonus.vox', 'Race.vox']
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_DOWN, mod=0))
+        assert window.track is bonus
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_LEFT, mod=0))
+        assert window.guest.is_collapsed(window.guest.groups[1])
+        window.first = 0
+        assert visible_sounds() == ['Ringtones', 'Games']
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_RIGHT, mod=0))
+        assert not window.guest.is_collapsed(window.guest.groups[1])
+        window.first = 0
+        assert visible_sounds() == ['Ringtones', 'Games', 'Bonus.vox', 'Race.vox']
     finally:
         window.close()
 

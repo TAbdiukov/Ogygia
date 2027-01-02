@@ -168,7 +168,11 @@ The guest list groups sounds by the device's banks or folders. OT-715 uses
 its A3 ringtone catalogue and A6 Games bank. OT-208 separates the ringtone
 table from F1 Race. OT-756 uses its factory bank and native folders, including
 Melodies, Composer and any populated sound folders or Inbox in the committed
-snapshot. W5200 lists its SMAF resources together.
+snapshot. W5200 lists its SMAF resources together. Click a group heading to
+collapse or expand it, or use **Left** and **Right** for the current group.
+Collapsed groups keep their headings visible so you can move between banks
+without scrolling through every sound. Arrow keys move between the visible
+sounds.
 
 The decoders use Ogygia's existing host sound models. Synthesized voices,
 nominal IAL tuning and some SMAF timing are approximations. WAV export uses
