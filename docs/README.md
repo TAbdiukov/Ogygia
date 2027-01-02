@@ -23,8 +23,12 @@ support: live MP3/AMR decoding is unsupported, and MP4 playback is not confirmed
   [OT-208 operating guide](devices/alcatel-ot208/README.md) and
   [runtime milestones](devices/alcatel-ot208/runtime-feature-milestones.md).
 - Experimental OT-311 bring-up loads the external repair dump or its 7z
-  archive, executes native reset and scatter-load, and stops at the missing
-  high image window. See the [OT-311 operating guide](devices/alcatel-ot311/README.md).
+  archive, executes native reset and scatter-load, and continues through
+  guarded high-window HLE to the first firmware clear frame and the service
+  startup flag. Current blockers are the no-SIM or idle screen, the next UI
+  and service messages, and one key-to-UI transition. See the
+  [OT-311 operating guide](devices/alcatel-ot311/README.md) and
+  [runtime milestones](devices/alcatel-ot311/runtime-milestones.md).
 - [Alcatel OT-756 operating guide](devices/alcatel-ot756/README.md): firmware identity, launch/settings, controls, storage, diagnostic tools and a topic-based evidence index.
 - [OT-756 file, logging and UART quick reference](devices/alcatel-ot756/quick-reference.md) covers WAP uploads, XHTML storage, WMLScript hex readouts, physical OBEX over IrDA, and emulator logging and UART I/O.
 - [OT-756 handset upload guide](devices/alcatel-ot756/handset-file-upload.md) covers the WAP receiver, XHTML form and typed file URI.

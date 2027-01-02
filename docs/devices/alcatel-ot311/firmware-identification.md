@@ -11,9 +11,10 @@ The archive contains exactly one member, `311_v103_KJ155000_repair.bin`, whose
 bytes match the raw dump. Identity is independent of filename and extension.
 The loader accepts either form.
 
-No Hex-Rays/IDA C export was supplied. Intake used an external placeholder C
-file only so the scanner wrapper could hash a labelled reference input. That
-placeholder is not firmware evidence.
+Intake used an external placeholder C file so the scanner wrapper could hash
+a labelled reference input. That placeholder is not firmware evidence. A later
+IDA C listing of this same dump was supplied for inspection only and stays
+outside the repository. Runtime identity remains the dump and archive hashes.
 
 ## Vector table
 

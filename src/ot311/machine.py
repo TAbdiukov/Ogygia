@@ -1,4 +1,6 @@
 """Original-instruction OT-311 boot on the shared UnicornCPU backend."""
+from pathlib import Path
+
 from unicorn import (UC_HOOK_CODE, UC_HOOK_INSN_INVALID, UC_HOOK_MEM_READ,
                      UC_HOOK_MEM_WRITE, UC_MEM_FETCH_PROT, UC_MEM_FETCH_UNMAPPED,
                      UC_MEM_WRITE_PROT, UcError)
@@ -11,6 +13,7 @@ from phoneemu.memory import MemoryRegion
 
 from .bootstrap import assert_bootstrap
 from .devices import Devices
+from .display import OT311Display
 from .factory import (CONFIG_MAP_BASE, CONFIG_MAP_SIZE, FACTORY_MAP_BASE,
                       FACTORY_MAP_SIZE, PANEL_MAP_BASE, PANEL_MAP_SIZE,
                       build_directory, build_panel_image)
@@ -65,6 +68,9 @@ class OT311Machine(CoreMachine):
                                board_status=self.profile.board_status,
                                trace_mmio=trace is not None)
         self.map_device(MMIO_BASE, MMIO_SIZE, self.devices, name='OT311 MMIO')
+        output_dir = getattr(trace, 'directory', None) or Path('out') / 'ot311-display'
+        self.display = OT311Display(output_dir, self.trace, dump_frames=trace is not None)
+        self.display.attach(self)
         # Native descriptor 0x03C262EC walks 0x03FA0000 stride 0x10000 count 2.
         # The relocated program routine issues AMD NOR cycles against that
         # window, so it is a command device rather than plain RAM.
@@ -285,6 +291,7 @@ class OT311Machine(CoreMachine):
         self.devices.reset_cause = 0
         self.devices.cold_memory_flags = 2
         self.devices.inhibit_depth = 0
+        self.devices.reset_irq_state()
         self.hle = HighWindowHLE(self, enabled=self.profile.high_window_hle)
         self._hle_stub_resume = None
         self._hle_stub_pending = None
@@ -349,6 +356,8 @@ class OT311Machine(CoreMachine):
                 break
             self.quanta += 1
             self.devices.advance_free_counter()
+            self.devices.advance_frame()
+            irq_taken = self._deliver_interrupts()
             if self.pending and self.pending[0] == 'remap':
                 self._remap_low_ram()
                 continue
@@ -359,6 +368,8 @@ class OT311Machine(CoreMachine):
                 self.mark('MILESTONE_THUMB_C_ENTRY', pc=0x03C0140C)
                 assert_bootstrap(self)
             self._observe_pc()
+            if self.devices.lcd_tx:
+                self.display.capture_if_dirty(self.read)
             if self.pending:
                 kind, value = self.pending
                 if kind == 'stop':
@@ -366,10 +377,32 @@ class OT311Machine(CoreMachine):
                 raise Trap(value)
             if error is not None:
                 raise Trap(f'OT311 CPU {error}: {self.pending}; {self.cpu.snapshot()}') from error
-            if self.hle.scheduler_running and not self.hle.switched:
+            # An IRQ entry must keep the interrupted PC. HLE preemption would
+            # restore a task context over the native exception frame.
+            if (self.hle.scheduler_running and not self.hle.switched
+                    and not irq_taken):
                 self.hle.preempt()
             self.hle.switched = False
         return 'budget_exhausted'
+
+    def _deliver_interrupts(self):
+        # Copied IRQ stub 0x3C returns immediately while inhibit peek is
+        # nonzero. Delivery stays at the quantum boundary.
+        if not self.devices.irq.irq_asserted(self.devices.inhibit_depth):
+            return False
+        # Unicorn PC is the next instruction. Keep the address aligned if a
+        # Thumb resume left the architectural bit in the register value.
+        pc = self.cpu.reg(15)
+        if pc & 1:
+            self.cpu.set_reg(15, pc & ~1)
+        taken = self.cpu.take_exception('irq')
+        if taken:
+            self.trace('irq', 'delivered',
+                       sources=self.devices.irq.irq_pending,
+                       **self.context())
+            self.mark('MILESTONE_FIRST_TIMER_IRQ',
+                      sources=self.devices.irq.irq_pending)
+        return taken
 
     def _complete_hle_stub(self):
         address = self._hle_stub_pending
@@ -403,6 +436,10 @@ class OT311Machine(CoreMachine):
                     quanta=self.quanta, milestones=self.milestones, remaps=self.remaps,
                     warm_restarts=self.warm_restarts,
                     devices=self.devices.snapshot(), hle=self.hle.snapshot(),
+                    display=dict(source=self.display.source,
+                                 writes=self.display.lcd_writes,
+                                 frames=self.display.counts.get('main', 0),
+                                 changed=self.display.changed.get('main', 0)),
                     nor=self.nor.snapshot(),
                     nor_bus=self.nor_bus.snapshot(),
                     factory=None if self.factory is None else dict(

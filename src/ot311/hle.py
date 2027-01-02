@@ -2,16 +2,20 @@
 
 
 The supplied image ends at 0x03D9FFFF. Native boot calls library entries in
-0x03DA0000-0x03DFFFFF. Those bodies are absent; this module implements only
-services whose caller ABI is established from the dump and the external IDA C.
-Unknown entries trap. See docs/devices/alcatel-ot311/high-window-hle.md.
+0x03DA0000-0x03DFFFFF. Those bodies are absent. Implemented services require
+an established caller ABI. Caller access is default-allow; an unfamiliar
+caller is not a denial. Unknown ABIs still trap and never become return-zero.
+See docs/devices/alcatel-ot311/high-window-hle.md.
 """
 from collections import deque
 import struct
 
+from unicorn.arm_const import UC_ARM_REG_CPSR, UC_ARM_REG_SP
+
 from phoneemu.errors import Trap
 
 from .hardware import HIGH_IMAGE_START, IMAGE_BASE, IMAGE_WINDOW, MAIN_RAM_BASE
+from .hle_access import require_hle_access
 
 
 IRQ_DISABLE = 0x03DFC1F2
@@ -27,6 +31,7 @@ IRQ_HOOK = 0x03DDE528
 EVENT_QUERY = 0x03DDFE54
 MUTEX_CREATE = 0x03DDEBD8
 MUTEX_LOCK = 0x03DDEBEE
+MUTEX_TRY_LOCK = 0x03DDEC0E
 MUTEX_UNLOCK = 0x03DDEC30
 POOL_CREATE = 0x03DDFC48
 POOL_ALLOC = 0x03DDFC6C
@@ -34,16 +39,31 @@ POOL_FREE = 0x03DDFAB6
 BOARD_INIT = 0x03DFC214
 SERIAL_START = 0x03DFC35C
 SERIAL_STOP = 0x03DFC372
+BOARD_SYNC = 0x03DFC3FC
+BOARD_WAIT = 0x03DFCAAC
 PANEL_COPY = 0x03DFD800
+PANEL_MODE = 0x03DFDE76
+PANEL_READY = 0x03DFDFF0
 PANEL_HOOK_A = 0x03DFD810
 PANEL_HOOK_B = 0x03DFD820
 PANEL_HOOK_C = 0x03DFD830
+PANEL_SERIAL = 0x03DFD850
+PANEL_SETUP = 0x03DFD860
+PANEL_CMD_INIT = 0x03DFD870
+PANEL_CMD_CURSOR = 0x03DFD880
+PANEL_CMD_ALT = 0x03DFD890
+PANEL_CMD_DATA = 0x03DFD8A0
+PANEL_CMD_CTRL = 0x03DFD8B0
+PANEL_CONFIG = 0x03DFD8C0
+PANEL_CMD_BUF = 0x03DFD900
 MUTEX_SIGNAL = 0x03DDECFA
 SLOT_START = 0x03DFE39A
 STATUS_QUERY = 0x03DFD59C
 INIT_QUERY = 0x03DDF2AC
 OBJECT_CREATE = 0x03DDFA56
 OBJECT_INIT = 0x03DDEAAC
+OBJECT_INIT_B = 0x03DDECB2
+CONTEXT_BIND = 0x03DDED54
 CTOR_A = 0x03DDD7E4
 CTOR_B = 0x03DDD808
 SCHED_INIT = 0x03DDE4B4
@@ -60,13 +80,21 @@ SUBSYS_INIT = 0x03DDE728
 SUBSYS_INIT_B = 0x03DDF6C8
 SUBSYS_INIT_C = 0x03DDE278
 SERVICE_START = 0x03DDE2B4
+SERVICE_QUERY = 0x03DDE35A
+DELAY = 0x03DDE9CC
+OBJECT_OPEN = 0x03DDA0AC
+OBJECT_HANDLE = 0x03DDA0B8
+OBJECT_BIND = 0x03DDA0C8
 SERVICE_BIND = 0x03DDE72C
 SERVICE_ARM = 0x03DDE2E6
 SERVICE_READY = 0x03DDE3D8
 SERVICE_OPEN = 0x03DDE95E
 QUEUE_OPEN = 0x03DE04A8
+QUEUE_OPEN_C = 0x03DDED78
 QUEUE_BIND_B = 0x03DDFF22
 SERVICE_REQUEST = 0x03DE0100
+QUEUE_FETCH = 0x03DE0440
+BUFFER_RELEASE = 0x03DE011A
 HEAP_ALLOC = 0x03DE06CC
 BOARD_QUERY = 0x03DFD598
 QUEUE_OPEN_B = 0x03DDFE1C
@@ -84,9 +112,12 @@ MUTEX_LOCK_B = 0x03DDED0C
 MUTEX_UNLOCK_B = 0x03DDED1E
 POOL_ALLOC_B = 0x03DDFB22
 EVENT_WAIT_FLAGS = 0x03DDEAEE
-OBJECT_SET = 0x03DDEAD8
-EVENT_CONSUME = 0x03DDEAC2
+EVENT_CLEAR = 0x03DDEAD8
+EVENT_SET = 0x03DDEAC2
+POOL_FREE_B = 0x03DDFCA2
 EVENT_WAIT_MASK = 0x03DDEB5A
+EVENT_WAIT_TIMEOUT = 0x03DDECE8
+EVENT_SET_B = 0x03DDECC4
 MAILBOX_CREATE = 0x03DDF2C0
 SERVICE_ENABLE = 0x03DDEE3E
 MAILBOX_QUERY = 0x03DDF552
@@ -94,9 +125,14 @@ RECORD_INIT = 0x03DDFCC8
 RECORD_PUSH = 0x03DDFCD4
 RECORD_POP = 0x03DDFD32
 RECORD_FULL = 0x10001000
+TASK_QUERY = 0x03DDE944
+TASK_SET = 0x03DDE23C
 TASK_READY_A = 0x03DDE218
 TASK_READY_B = 0x03DDE22A
 TASK_READY_C = 0x03DDED42
+QUEUE_NOTIFY = 0x03DDFDE6
+QUEUE_TRY_RECEIVE = 0x03DDFE0A
+EVENT_FLAGS = 0x03DDEBB0
 # Native 0x03C24778 indexes 20-byte records at 0x0303B754 by (id & 0x7FF).
 # The repair dump never writes that table after the BSS clear; the missing
 # library is treated as publishing a slot when the matching queue is opened.
@@ -104,13 +140,21 @@ SLOT_TABLE = 0x0303B754
 SLOT_COUNT = 0x4D
 SLOT_STRIDE = 20
 TASK_STACK_BASE = MAIN_RAM_BASE + 0xC0000
-TASK_STACK_SIZE = 0x2000
+# Nine firmware tasks plus the registered callback workers share this window.
+# 0x1000 bytes is a virtual placement, not a recovered library stack size.
+TASK_STACK_SIZE = 0x1000
 POOL_HEAP_BASE = MAIN_RAM_BASE + 0xE0000
 POOL_HEAP_LIMIT = MAIN_RAM_BASE + 0xF0000
 # Virtual ARM C library FPSCR cell. Firmware receives this pointer and owns
 # the word; the address itself is an emulator placement, not a recovered ROM
 # symbol. Main RAM is already mapped and otherwise unused at this offset.
 FP_STATUS_WORD = MAIN_RAM_BASE + 0xF0000
+
+# Copied IRQ stub literal. The control block sits at this address; the
+# native stub also switches SP to base-4 after saving the IRQ frame.
+IRQ_CONTROL = 0x3FC4
+IRQ_DEFAULT_HANDLER = 0x2F8  # low ARM `bx lr` beside the copied stub
+IRQ_SOURCE_COUNT = 28
 
 # TENTATIVE names from caller shape, not recovered ROM symbols.
 SERVICES = {
@@ -127,6 +171,7 @@ SERVICES = {
     EVENT_QUERY: 'event_query',
     MUTEX_CREATE: 'mutex_create',
     MUTEX_LOCK: 'mutex_lock',
+    MUTEX_TRY_LOCK: 'mutex_try_lock',
     MUTEX_UNLOCK: 'mutex_unlock',
     POOL_CREATE: 'pool_create',
     POOL_ALLOC: 'pool_alloc',
@@ -134,16 +179,30 @@ SERVICES = {
     BOARD_INIT: 'board_init',
     SERIAL_START: 'serial_start',
     SERIAL_STOP: 'serial_stop',
+    BOARD_SYNC: 'board_sync',
+    BOARD_WAIT: 'board_wait',
     PANEL_COPY: 'panel_copy',
+    PANEL_MODE: 'panel_mode',
+    PANEL_READY: 'panel_ready',
     PANEL_HOOK_A: 'panel_hook',
     PANEL_HOOK_B: 'panel_hook',
     PANEL_HOOK_C: 'panel_hook',
+    PANEL_SERIAL: 'panel_setup',
+    PANEL_SETUP: 'panel_setup',
+    PANEL_CMD_INIT: 'panel_cmd_init',
+    PANEL_CMD_CURSOR: 'panel_cmd_cursor',
+    PANEL_CMD_ALT: 'panel_cmd_init',
+    PANEL_CMD_DATA: 'panel_cmd_data',
+    PANEL_CMD_CTRL: 'panel_cmd_data',
+    PANEL_CONFIG: 'panel_setup',
     MUTEX_SIGNAL: 'mutex_signal',
     SLOT_START: 'slot_start',
     STATUS_QUERY: 'status_query',
     INIT_QUERY: 'init_query',
     OBJECT_CREATE: 'object_create',
     OBJECT_INIT: 'object_init',
+    OBJECT_INIT_B: 'object_init_b',
+    CONTEXT_BIND: 'context_bind',
     CTOR_A: 'static_ctor',
     CTOR_B: 'static_ctor',
     SCHED_INIT: 'sched_init',
@@ -160,13 +219,21 @@ SERVICES = {
     SUBSYS_INIT_B: 'subsys_init',
     SUBSYS_INIT_C: 'subsys_init',
     SERVICE_START: 'service_start',
+    SERVICE_QUERY: 'service_query',
+    DELAY: 'delay',
+    OBJECT_OPEN: 'object_open',
+    OBJECT_HANDLE: 'object_handle',
+    OBJECT_BIND: 'object_bind',
     SERVICE_BIND: 'service_bind',
     SERVICE_ARM: 'service_arm',
     SERVICE_READY: 'service_ready',
     SERVICE_OPEN: 'service_ready',
     QUEUE_OPEN: 'queue_open',
+    QUEUE_OPEN_C: 'queue_open',
     QUEUE_BIND_B: 'queue_bind',
     SERVICE_REQUEST: 'service_request',
+    QUEUE_FETCH: 'queue_try_receive',
+    BUFFER_RELEASE: 'buffer_release',
     HEAP_ALLOC: 'heap_alloc',
     BOARD_QUERY: 'board_query',
     QUEUE_OPEN_B: 'queue_open',
@@ -184,18 +251,26 @@ SERVICES = {
     MUTEX_UNLOCK_B: 'mutex_unlock',
     POOL_ALLOC_B: 'pool_alloc',
     EVENT_WAIT_FLAGS: 'event_wait_flags',
-    OBJECT_SET: 'event_set',
-    EVENT_CONSUME: 'event_consume',
+    EVENT_CLEAR: 'event_consume',
+    EVENT_SET: 'event_set',
+    POOL_FREE_B: 'pool_free',
     EVENT_WAIT_MASK: 'event_wait_mask',
+    EVENT_WAIT_TIMEOUT: 'event_wait_timeout',
+    EVENT_SET_B: 'event_set',
     MAILBOX_CREATE: 'mailbox_create',
     SERVICE_ENABLE: 'service_start',
     MAILBOX_QUERY: 'mailbox_query',
     RECORD_INIT: 'record_init',
     RECORD_PUSH: 'record_push',
     RECORD_POP: 'record_pop',
+    TASK_QUERY: 'task_query',
+    TASK_SET: 'task_set',
     TASK_READY_A: 'task_ready',
     TASK_READY_B: 'task_ready',
     TASK_READY_C: 'task_ready',
+    QUEUE_NOTIFY: 'queue_notify',
+    QUEUE_TRY_RECEIVE: 'queue_try_receive',
+    EVENT_FLAGS: 'event_flags',
 }
 
 
@@ -226,9 +301,14 @@ class HighWindowHLE:
         self.boot_context = None
         self.blocked = {}
         self.callbacks = []
+        self.armed_events = set()
+        self.callbacks_started = False
+        self.contexts = {}
         self.next_object = 1
         self.queues = {}
         self.services = []
+        self.object_handle = 0
+        self.object_binds = []
         self.next_request = 1
         self.mailboxes = {}
         self.next_mailbox = 1
@@ -251,12 +331,14 @@ class HighWindowHLE:
         name = SERVICES.get(pc)
         cpu = self.machine.cpu
         args = [cpu.reg(n) for n in range(4)]
+        lr = cpu.reg(14)
         if name is None:
-            lr = cpu.reg(14)
             raise Trap(
                 f'Unknown OT311 high-window HLE at {pc:#010x}; '
                 f'LR={lr:#010x} r0-r3={[hex(v) for v in args]}; '
+                f'caller ABI is not established; '
                 f'supplied image ends at {IMAGE_BASE + len(self.machine.firmware.data):#010x}')
+        require_hle_access(name, lr)
         handler = self._handlers.get(name)
         if handler is None:
             handler = getattr(self, f'_{name}')
@@ -314,13 +396,20 @@ class HighWindowHLE:
             raise Trap(f'OT311 HLE read failed at {address:#010x}/{size}') from exc
 
     def _irq_disable(self, mask, *_unused):
-        previous = self.irq_mask
-        self.irq_mask = (self.irq_mask | (mask & 0xFFFFFFFF)) & 0xFFFFFFFF
+        # Callers pass source-bit masks, including 0x80000 and -1. Native
+        # reset already uses the hardware mask-set halves; this missing-window
+        # helper is the matching firmware mask path.
+        irq = self.machine.devices.irq
+        previous = irq.mask
+        irq.mask_set(mask)
+        self.irq_mask = irq.mask
         return previous
 
     def _irq_enable(self, mask, *_unused):
-        previous = self.irq_mask
-        self.irq_mask = (self.irq_mask & ~(mask & 0xFFFFFFFF)) & 0xFFFFFFFF
+        irq = self.machine.devices.irq
+        previous = irq.mask
+        irq.mask_clear(mask)
+        self.irq_mask = irq.mask
         return previous
 
     def _mode_select(self, mode, *_unused):
@@ -328,8 +417,33 @@ class HighWindowHLE:
         # clocks/power remain UNKNOWN; returning 0 matches ignored-result sites.
         return 0
 
+    def _set_banked_sp(self, mode, stack):
+        cpu = self.machine.cpu
+        saved = cpu.cpsr
+        cpu.uc.reg_write(UC_ARM_REG_CPSR, (saved & ~0x1F) | mode)
+        cpu.uc.reg_write(UC_ARM_REG_SP, stack)
+        cpu.uc.reg_write(UC_ARM_REG_CPSR, saved)
+
     def _lib_init(self, *_unused):
         # Native code after the call expects a return (BX lr at 0x03C01430).
+        # Reset paints 0x3FC4 with 0xAA and only sets the SVC stack. The
+        # copied IRQ stub then reads this block and needs a live IRQ SP.
+        # OT-715 sibling init writes the same fields; OT-311 addresses come
+        # from this dump's stub literal and handler table.
+        memory = self.machine.memory
+        memory.write(IRQ_CONTROL, (0).to_bytes(4, 'little'))
+        memory.write(IRQ_CONTROL + 4, (0).to_bytes(4, 'little'))
+        memory.write(IRQ_CONTROL + 8, (0).to_bytes(4, 'little'))
+        for source in range(IRQ_SOURCE_COUNT):
+            slot = IRQ_CONTROL + 0x0C + 4 * source
+            current = int.from_bytes(memory.read(slot, 4), 'little')
+            if current in (0, 0xAAAAAAAA):
+                memory.write(slot, IRQ_DEFAULT_HANDLER.to_bytes(4, 'little'))
+            memory.write(IRQ_CONTROL + 0x84 + 4 * source,
+                         (1 << source).to_bytes(4, 'little'))
+        for offset in (0x80, 0xF4, 0xF8, 0xFC, 0x100):
+            memory.write(IRQ_CONTROL + offset, (0).to_bytes(4, 'little'))
+        self._set_banked_sp(0x12, IRQ_CONTROL)
         return 0
 
     def _board_flag(self, flag, *_unused):
@@ -397,6 +511,18 @@ class HighWindowHLE:
         self.mutexes[obj] = 1
         return 0
 
+    def _mutex_try_lock(self, obj, *_unused):
+        # Callers 0x03C234A4 and 0x03C82C6E use the same mutex objects as
+        # 0x03DDEBEE, then treat return 0 as acquired. A held mutex returns
+        # nonzero and does not block.
+        if obj == 0:
+            raise Trap('OT311 mutex try-lock with null object')
+        depth = self.mutexes.get(obj, 0)
+        if depth:
+            return 1
+        self.mutexes[obj] = 1
+        return 0
+
     def _mutex_unlock(self, obj, *_unused):
         if obj == 0:
             raise Trap('OT311 mutex unlock with null object')
@@ -436,6 +562,9 @@ class HighWindowHLE:
         return 0
 
     def _pool_free(self, address, *_unused):
+        # Native 0x03C18DC2 allocates through 0x03DDFC6C, uses the buffer,
+        # then calls 0x03DDFCA2 with that pointer. 0x03DDFAB6 is the earlier
+        # free helper. Both ignore a missing block and return success.
         self.pool_blocks.pop(address, None)
         return 0
 
@@ -451,13 +580,66 @@ class HighWindowHLE:
     def _serial_stop(self, *_unused):
         return 0
 
+    def _board_sync(self, *_unused):
+        # Callers 0x03C13C76 and 0x03C13FB0 invoke this with leftover r0 after
+        # writing 0x0600C31C=768. Both ignore the result. Cold success is 0.
+        return 0
+
+    def _board_wait(self, ticks=0, *_unused):
+        # Callers pass 64,0 or no arguments after power-control writes and
+        # ignore the result. Returning immediately matches the delay policy.
+        if type(ticks) is not int or ticks < 0:
+            raise Trap(f'OT311 board wait with invalid ticks {ticks!r}')
+        return 0
+
     def _panel_copy(self, *_unused):
         # Native 0x03C220C4 calls the descriptor +0x30 routine with the
         # factory profile header and payload. Pixel upload remains UNKNOWN.
         return 0
 
+    def _panel_mode(self, mode, *_unused):
+        # Single caller 0x03C18606 passes the context byte written after
+        # 0x03DDED54 and feeds the result to 0x03DDE944. The missing body is
+        # treated as returning that same mode byte.
+        if type(mode) is not int or not 0 <= mode <= 0xFF:
+            raise Trap(f'OT311 panel mode {mode!r} is outside a byte')
+        return mode
+
+    def _panel_ready(self, status, *_unused):
+        # Single caller 0x03C18630 passes the 0x03C145E2 result and feeds the
+        # return to 0x03C1DB2C. The missing body is treated as preserving r0.
+        return status
+
     def _panel_hook(self, *_unused):
         return 0
+
+    def _panel_setup(self, *_unused):
+        # Native 0x03C28904 BX-calls these descriptor slots and ignores the
+        # result. Cold success is 0.
+        return 0
+
+    def _store_panel_cmd(self, out):
+        if out == 0:
+            raise Trap('OT311 panel command with null output')
+        self._store_word(out, PANEL_CMD_BUF)
+        # A zero-length command lets the native serial sender succeed without
+        # inventing LCD controller bytes. Pixel payloads still travel through
+        # the original 0x03C1F1DC path.
+        return 0
+
+    def _panel_cmd_init(self, out, *_unused):
+        # 0x03C22266/0x03C222B8 pass an output cell and send the returned
+        # length through 0x03C22168.
+        return self._store_panel_cmd(out)
+
+    def _panel_cmd_cursor(self, _x, _y, out, *_unused):
+        # 0x03C221EA passes x, y and an output cell, then sends the returned
+        # length through 0x03C221B4.
+        return self._store_panel_cmd(out)
+
+    def _panel_cmd_data(self, _arg, out, *_unused):
+        # 0x03C2234E/0x03C222EA pass an argument and an output cell.
+        return self._store_panel_cmd(out)
 
     def _mutex_signal(self, obj, *_unused):
         # Callers pair this with earlier creates; treat it as an unlock/signal
@@ -510,7 +692,7 @@ class HighWindowHLE:
     def _event_wait_flags(self, obj, mask, mode, out, *_unused):
         # Callers 0x03CBD39E, 0x03C0Axxx and 0x03C0Dxxx pass an event object,
         # a flag mask, mode 1 or 2, and an output cell. Nonzero is failure.
-        # A clear mask blocks until 0x03DDEAD8 sets a matching bit.
+        # A clear mask blocks until 0x03DDEAC2 sets a matching bit.
         if obj == 0:
             raise Trap('OT311 event wait with null object')
         self.objects.add(obj)
@@ -519,7 +701,7 @@ class HighWindowHLE:
             if out:
                 self._store_word(out, matched)
             # Mode 1 is the idle-loop wait. Consume the matched bits so the
-            # following 0x03DDEAD8 set is a new signal rather than a sticky poll.
+            # following 0x03DDEAC2 set is a new signal rather than a sticky poll.
             if mode == 1:
                 self.events[obj] = self.events.get(obj, 0) & ~matched
             return 0
@@ -529,9 +711,11 @@ class HighWindowHLE:
         return 0
 
     def _event_set(self, obj, mask, *_unused):
-        # Native callers 0x03C0Bxxx pass object 0x0304784C and a flag mask,
-        # and treat nonzero as failure. The missing body is treated as a
-        # successful flag set.
+        # Native 0x03C15EBA queues 0x03DDEAC2(object, mask). The software IRQ
+        # handler 0x03C15E2C then calls that helper, and timer task 0x03C24052
+        # waits on the same object through 0x03DDEB5A. Callers treat nonzero
+        # as failure. Setting the bits and waking a matching waiter is the
+        # established ABI.
         if obj == 0:
             raise Trap('OT311 event set with null object')
         self.objects.add(obj)
@@ -545,14 +729,48 @@ class HighWindowHLE:
                     self.tasks[owner]['state'] = 'ready'
         return 0
 
+    def _event_flags(self, obj, out, *_unused):
+        # Callers 0x03C08C5A and 0x03C234CA pass event object 0x0304784C and
+        # a stack cell, then test bit 8 of the stored word. The surrounding
+        # loops continue when that bit is clear, so this is a nonblocking read
+        # of the current event flags.
+        if obj == 0 or out == 0:
+            raise Trap('OT311 event flag read with null argument')
+        self.objects.add(obj)
+        self._store_word(out, self.events.get(obj, 0))
+        return 0
+
     def _event_consume(self, obj, mask, *_unused):
-        # Callers use the same object and mask after waits or mutex sections,
-        # and treat nonzero as failure. Clearing the recorded bits and
-        # returning success lets those native checks continue.
+        # Native 0x03C0B104 calls 0x03DDEAD8 at the start of a guarded
+        # section and 0x03C0B3E0 calls 0x03DDEAC2 after the matching unlock.
+        # Both treat nonzero as failure. Clearing the recorded bits is the
+        # complementary operation to the event set.
         if obj == 0:
-            raise Trap('OT311 event consume with null object')
+            raise Trap('OT311 event clear with null object')
         self.objects.add(obj)
         self.events[obj] = self.events.get(obj, 0) & ~(mask & 0xFFFFFFFF)
+        return 0
+
+    def _event_wait_timeout(self, obj, timeout, mode, out, *_unused):
+        # Callers pass an object, timeout -1 or 1, mode 1, and an output cell.
+        # 0x03C17B66 later sets the same object with mask 1. An infinite wait
+        # blocks until that set. A finite timeout returns when the flag is
+        # still clear so the native caller can continue.
+        if obj == 0:
+            raise Trap('OT311 timed event wait with null object')
+        self.objects.add(obj)
+        matched = self.events.get(obj, 0) & 1
+        if matched:
+            if out:
+                self._store_word(out, matched)
+            if mode == 1:
+                self.events[obj] = self.events.get(obj, 0) & ~1
+            return 0
+        if timeout != 0xFFFFFFFF and timeout != -1:
+            return 0
+        if not self.scheduler_running:
+            raise Trap(f'OT311 event {obj:#x} timed wait without a scheduler')
+        self._block_current(('event', obj, 1, out))
         return 0
 
     def _event_wait_mask(self, obj, mask, mode, out, *_unused):
@@ -576,6 +794,33 @@ class HighWindowHLE:
         self.objects.add(obj)
         return 0
 
+    def _object_init_b(self, obj, *_unused):
+        # Callers 0x03C0FD00, 0x03C17AE2 and 0x03C24064 pass a RAM object.
+        # 0x03C17AE2 feeds the return value to 0x03DDE944 without reloading
+        # r0, so the object pointer is preserved.
+        if obj == 0:
+            raise Trap('OT311 object init B with null object')
+        self.objects.add(obj)
+        return obj
+
+    def _guest_pointer(self, address):
+        return (MAIN_RAM_BASE <= address < MAIN_RAM_BASE + 0x100000
+                or IMAGE_BASE <= address < IMAGE_BASE + IMAGE_WINDOW
+                or 0 <= address < 0x60000)
+
+    def _context_bind(self, cell, table, *_unused):
+        # Callers 0x03C088F8 and 0x03C185FA pass a RAM byte cell and a
+        # scatter-loaded descriptor. The following native code reads *cell.
+        # The missing body is treated as recording the pair; the cell bytes
+        # stay under firmware ownership.
+        if not self._guest_pointer(cell) or not self._guest_pointer(table):
+            raise Trap(f'OT311 context bind with invalid pointers '
+                       f'{cell:#010x}, {table:#010x}')
+        self._read_bytes(cell, 1)
+        self._read_bytes(table, 4)
+        self.contexts[cell] = table
+        return 0
+
     def _static_ctor(self, *_unused):
         # Surviving table 0x03C0276C lists two high-window constructors.
         # Their bodies are absent; cold boot currently continues with the
@@ -585,8 +830,7 @@ class HighWindowHLE:
     def _sched_init(self, *_unused):
         return 0
 
-    def _task_create(self, entry, spec, *_unused):
-        # Native 0x03C1C79C treats nonzero as create failure.
+    def _spawn_task(self, entry, spec):
         if entry == 0:
             raise Trap('OT311 task create with null entry')
         stack = TASK_STACK_BASE + len(self.tasks) * TASK_STACK_SIZE
@@ -594,6 +838,10 @@ class HighWindowHLE:
             raise Trap('OT311 task stacks exhausted the reserved RAM window')
         self.tasks.append(dict(entry=entry, spec=spec, stack=stack + TASK_STACK_SIZE - 8,
                                context=None, state='ready'))
+
+    def _task_create(self, entry, spec, *_unused):
+        # Native 0x03C1C79C treats nonzero as create failure.
+        self._spawn_task(entry, spec)
         return 0
 
     def _sched_start(self, *_unused):
@@ -682,12 +930,37 @@ class HighWindowHLE:
     def _task_arm(self, *_unused):
         return 0
 
-    def _callback_register(self, obj, callback, *_unused):
-        self.callbacks.append(dict(object=obj, callback=callback))
+    def _callback_register(self, handler, queue, *_unused):
+        # Native 0x03C1C68A passes a Thumb handler and a queue id such as
+        # 0x1006. Several handlers are noreturn service loops, so registration
+        # records a worker rather than an immediately invoked callback.
+        if handler == 0:
+            raise Trap('OT311 callback register with null handler')
+        if queue == 0:
+            raise Trap('OT311 callback register with null queue')
+        self.callbacks.append(dict(handler=handler, queue=queue))
+        self.queues.setdefault(queue, deque())
         return 0
 
     def _event_arm(self, event, *_unused):
+        if event == 0:
+            raise Trap('OT311 event arm with null id')
+        self.armed_events.add(event)
         return 0
+
+    def _start_registered_callbacks(self):
+        # The only callers of 0x03DDE218/0x03DDE22A/0x03DDED42 are the three
+        # ready calls at 0x03C1C746 after the callback table is complete.
+        # Starting the registered handlers as tasks is a TENTATIVE library
+        # model: the bodies are absent, and the UI handler 0x03C088B0 is a
+        # noreturn loop that never ran while these calls were no-ops.
+        if self.callbacks_started:
+            return
+        self.callbacks_started = True
+        for entry in self.callbacks:
+            self._spawn_task(entry['handler'], entry['queue'])
+            self.machine.trace('hle', 'callback_task', handler=entry['handler'],
+                               queue=entry['queue'], confidence='TENTATIVE')
 
     def _slot_index(self, ident):
         index = ident & 0x7FF
@@ -772,8 +1045,8 @@ class HighWindowHLE:
         return 0
 
     def _service_receive(self, ident, out, *_unused):
-        # Callers require return 0, status byte 1, and a message pointer at +4.
-        # An empty queue blocks once the scheduler is running.
+        # Callers require return 0. An empty queue blocks once the scheduler
+        # is running. The 12-byte record carries type, pointer and flags.
         if out == 0:
             raise Trap('OT311 service receive with null output')
         pending = self.queues.get(ident)
@@ -784,9 +1057,13 @@ class HighWindowHLE:
             return 0
         message = pending.popleft()
         self._refresh_slot(ident)
-        record = bytearray(8)
-        record[0] = 1
+        # 0x03C029FC treats type 0 as a flag message and reads flags at +8.
+        # 0x03D67778 and 0x03D91570 require type 1 and a pointer at +4.
+        # 0x03CA9D18 returns the pointer for type 1 and the +8 word for type 0.
+        record = bytearray(12)
+        record[0] = message['type'] & 0xFF
         struct.pack_into('<I', record, 4, message['payload'])
+        struct.pack_into('<I', record, 8, message['flag'])
         self.machine.memory.write(out, bytes(record))
         return 0
 
@@ -820,19 +1097,45 @@ class HighWindowHLE:
         self._store_word(out, address)
         return 0
 
+    def _buffer_release(self, cell, *_unused):
+        # Native 0x03D4D1FC passes the cell that holds a received message
+        # pointer. 0x03C3BBFA and 0x03C085D2 pass the same cell shape, then
+        # treat nonzero as failure. 0x03C3BBFA clears the cell after success.
+        if cell == 0:
+            raise Trap('OT311 buffer release with null cell')
+        pointer = struct.unpack('<I', self._read_bytes(cell, 4))[0]
+        if pointer:
+            self.pool_blocks.pop(pointer, None)
+        return 0
+
     def _service_request(self, ident, request, out, *_unused):
         # Callers treat nonzero as failure, except one accepted status code,
         # then consume the stored halfword as a handle for later fetches.
+        # 0x03C183F6 posts dest 4100 with word 16 and descriptor 01 00 01.
+        # Service 0x03C0971E then waits on 4100 and acts on flag bit 4.
+        # Buffer-shaped requests such as word 0xFFFE stay handle-only until
+        # their type-1 receive ABI is established.
         if request == 0 or out == 0:
             raise Trap('OT311 service request with null pointer')
+        blob = self._read_bytes(request, 8)
+        word = struct.unpack_from('<I', blob, 0)[0]
         handle = self.next_request
         self.next_request += 1
-        self.services.append(dict(kind='request', ident=ident, handle=handle))
+        self.services.append(dict(kind='request', ident=ident, handle=handle,
+                                  word=word, desc=blob[4:7].hex()))
         self._store_half(out, handle)
+        if (blob[4] == 1 and blob[5] == 0 and word <= 0xFFFF
+                and word != 0xFFFE):
+            message = dict(type=0, flag=word, payload=0, word=word)
+            self.queues.setdefault(ident, deque()).append(message)
+            self._refresh_slot(ident)
+            self._wake(('queue', ident))
         return 0
 
     def _queue_open(self, ident, out, *_unused):
         # Callers treat nonzero as failure, then consume the stored halfword.
+        # 0x03DDED78 uses the same id/output shape; 0x03C1DC44 later reads
+        # the stored halfword at 0x0304C298 as a queue id.
         if out == 0:
             raise Trap('OT311 queue open with null output')
         self.queues.setdefault(ident, deque())
@@ -859,15 +1162,58 @@ class HighWindowHLE:
             return blob[8], blob[10]
         return blob[0], blob[2]
 
+    def _ram_handle_cell(self, header):
+        # 0x03C09686 passes empty RAM cells as the send header, then later
+        # callers read those same cells as halfword queue handles. Task stacks
+        # keep the frame+8 descriptor form.
+        return MAIN_RAM_BASE <= header < TASK_STACK_BASE
+
     def _queue_send(self, dest, payload, header, *_unused):
         if dest == 0 or payload == 0 or header == 0:
             raise Trap('OT311 queue send with null argument')
         kind, flag = self._queue_header(header)
         word = struct.unpack('<I', self._read_bytes(payload, 4))[0]
+        if self._ram_handle_cell(header):
+            stored = struct.unpack('<H', self._read_bytes(header, 2))[0]
+            if stored == 0:
+                # The missing send body is the only publisher of these cells.
+                self._store_half(header, dest)
+            if flag == 0:
+                flag = word
         message = dict(type=kind, flag=flag, payload=payload, word=word)
         self.queues.setdefault(dest, deque()).append(message)
         self._refresh_slot(dest)
         self._wake(('queue', dest))
+        return 0
+
+    def _queue_notify(self, handle, mask, *_unused):
+        # Callers load a published halfword handle and a flag mask such as
+        # 1, 4, 8, 16 or 512. The service loop at 0x03C0971E tests those bits
+        # after receive. A zero handle means the send publisher has not run.
+        if handle == 0:
+            raise Trap('OT311 queue notify with unpublished handle')
+        if mask == 0:
+            raise Trap('OT311 queue notify with empty mask')
+        message = dict(type=0, flag=mask, payload=mask, word=mask)
+        self.queues.setdefault(handle, deque()).append(message)
+        self._refresh_slot(handle)
+        self._wake(('queue', handle))
+        return 0
+
+    def _queue_try_receive(self, ident, out, *_unused):
+        # Callers treat a stored zero as empty and otherwise consume the
+        # payload pointer. Unlike blocking receive, an empty queue returns.
+        # 0x03DE0440 uses the same id/output shape. 0x03C82B98 returns the
+        # stored word, and 0x03C3BB7E treats a nonzero status as failure.
+        if ident == 0 or out == 0:
+            raise Trap('OT311 queue try-receive with null argument')
+        pending = self.queues.get(ident)
+        if not pending:
+            self._store_word(out, 0)
+            return 0
+        message = pending.popleft()
+        self._refresh_slot(ident)
+        self._store_word(out, message['payload'])
         return 0
 
     def _subsys_init(self, *_unused):
@@ -878,6 +1224,41 @@ class HighWindowHLE:
     def _service_start(self, ident, *_unused):
         # Callers pass ids such as 0x2000 and treat nonzero as failure.
         self.services.append(dict(kind='start', ident=ident))
+        return 0
+
+    def _service_query(self, ident, flags, *_unused):
+        # Callers pass a service or queue id and usually 0. 0x03C826D0 and
+        # 0x03CA9FDE treat nonzero as failure. Cold success is 0.
+        self.services.append(dict(kind='query', ident=ident, flags=flags))
+        return 0
+
+    def _delay(self, ticks, *_unused):
+        # Callers pass 50, 100 or 3000 and either ignore the result or feed it
+        # to a later high-window call. Returning immediately lets those native
+        # wait loops continue; the physical tick unit remains UNKNOWN.
+        if type(ticks) is not int or ticks < 0:
+            raise Trap(f'OT311 delay with invalid ticks {ticks!r}')
+        return 0
+
+    def _object_open(self, token, *_unused):
+        # Single caller 0x03C02AA6 passes the 0x03DDE9CC result and feeds the
+        # return to 0x03DDA0B8. The missing body is treated as an identity
+        # open that preserves the token.
+        return token
+
+    def _object_handle(self, token, *_unused):
+        # Single caller 0x03C02AAA stores the result as a byte at 0x03046674
+        # and later passes that byte to 0x03C2890A. Cold handle 0 is the
+        # identity of the incoming token until a live object table is known.
+        if type(token) is not int or not 0 <= token <= 0xFF:
+            raise Trap(f'OT311 object handle token {token!r} is outside a byte')
+        self.object_handle = token
+        return token
+
+    def _object_bind(self, handle=0, index=0, callback=0, *_unused):
+        # 0x03C02AB4 calls this with no useful incoming state, then three
+        # times as (handle, 1..3, callback). Success is 0.
+        self.object_binds.append(dict(handle=handle, index=index, callback=callback))
         return 0
 
     def _service_bind(self, callback, ident, *_unused):
@@ -911,7 +1292,26 @@ class HighWindowHLE:
         self.machine.memory.write(out, bytes(record))
         return 0
 
+    def _task_query(self, *_unused):
+        # Callers pass unrelated leftover r0 values, then use the result as a
+        # halfword or compare it with zero. The missing body is treated as
+        # returning the current scheduler task index.
+        if self.current_task is None:
+            return 0
+        return self.current_task
+
+    def _task_set(self, task, value, *_unused):
+        # Callers pass the 0x03DDE944 result and usually 0. 0x03C18458 can
+        # pass a leftover service value. The result is ignored. Record the
+        # pair and succeed when the task index is in range.
+        if task != 0 and not 0 <= task < len(self.tasks):
+            raise Trap(f'OT311 task set on unknown task {task:#x}')
+        if 0 <= task < len(self.tasks):
+            self.tasks[task]['set_value'] = value
+        return 0
+
     def _task_ready(self, *_unused):
+        self._start_registered_callbacks()
         return 0
 
     def _mailbox_create(self, cell, *_unused):
@@ -1003,8 +1403,17 @@ class HighWindowHLE:
                     queues={hex(k): len(v) for k, v in self.queues.items()},
                     mailboxes={hex(k): v for k, v in self.mailboxes.items()},
                     services=list(self.services),
+                    object_handle=self.object_handle,
+                    object_binds=list(self.object_binds),
                     tasks=[{k: v for k, v in task.items() if k != 'context'}
                            for task in self.tasks],
+                    callbacks=[dict(handler=hex(entry['handler']),
+                                    queue=hex(entry['queue']))
+                               for entry in self.callbacks],
+                    contexts={hex(cell): hex(table)
+                              for cell, table in self.contexts.items()},
+                    armed_events=sorted(hex(event) for event in self.armed_events),
+                    callbacks_started=self.callbacks_started,
                     scheduler_running=self.scheduler_running,
                     current_task=self.current_task,
                     calls=self.calls,

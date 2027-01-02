@@ -25,6 +25,15 @@ PANEL_COPY = 0x03DFD801
 PANEL_HOOK_A = 0x03DFD811
 PANEL_HOOK_B = 0x03DFD821
 PANEL_HOOK_C = 0x03DFD831
+PANEL_SERIAL = 0x03DFD851
+PANEL_SETUP = 0x03DFD861
+PANEL_CMD_INIT = 0x03DFD871
+PANEL_CMD_CURSOR = 0x03DFD881
+PANEL_CMD_ALT = 0x03DFD891
+PANEL_CMD_DATA = 0x03DFD8A1
+PANEL_CMD_CTRL = 0x03DFD8B1
+PANEL_CONFIG = 0x03DFD8C1
+PANEL_CMD_BUF = 0x03DFD900
 
 # Surviving compiled index records in the repair dump.
 INDEX_RECORDS = {
@@ -296,15 +305,22 @@ def build_directory(firmware):
 def build_panel_image():
     """Virtual compiled panel descriptors referenced by 0x03C278EC.
 
-    Native 0x03C220C4 loads function pointers at +4/+0x30/+0x34/+0x38.
-    Those bodies sit in the missing high window, so the pointers target
-    guarded HLE stubs.
+    Native callers BX through the descriptor slots. Those bodies sit in the
+    missing high window, so each observed pointer targets a guarded HLE stub.
     """
     image = bytearray(PANEL_MAP_SIZE)
     for address in PANEL_DESCRIPTORS:
         start = address - PANEL_MAP_BASE
+        struct.pack_into('<I', image, start + 0x00, PANEL_SERIAL)
         struct.pack_into('<I', image, start + 0x04, PANEL_HOOK_B)
-        struct.pack_into('<I', image, start + 0x30, PANEL_COPY)
-        struct.pack_into('<I', image, start + 0x34, PANEL_HOOK_A)
-        struct.pack_into('<I', image, start + 0x38, PANEL_HOOK_C)
+        struct.pack_into('<I', image, start + 0x08, PANEL_SETUP)
+        struct.pack_into('<I', image, start + 0x0C, PANEL_SETUP)
+        struct.pack_into('<I', image, start + 0x10, PANEL_CMD_CURSOR)
+        struct.pack_into('<I', image, start + 0x18, PANEL_CMD_INIT)
+        struct.pack_into('<I', image, start + 0x1C, PANEL_CMD_ALT)
+        struct.pack_into('<I', image, start + 0x20, PANEL_CMD_DATA)
+        struct.pack_into('<I', image, start + 0x24, PANEL_CMD_CTRL)
+        struct.pack_into('<I', image, start + 0x30, PANEL_CONFIG)
+        struct.pack_into('<I', image, start + 0x34, PANEL_SETUP)
+        struct.pack_into('<I', image, start + 0x38, PANEL_SETUP)
     return bytes(image)

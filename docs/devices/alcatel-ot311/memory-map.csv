@@ -4,4 +4,13 @@ start,size,type,permissions,confidence,evidence,limits
 0x03C00000,0x1A0000,Supplied repair image,RX,CONFIRMED,Dump length and reset/scatter literals,High 0x03DA0000 window absent from this dump
 0x03DA0000,0x60000,Missing high image window,unmapped,CONFIRMED,Thumb calls and runtime fetch at 0x03DFC248,Do not invent or FF-fill these bytes
 0x03000000,0x100000,Main RAM covering scatter destination 0x03060000,RWX,STRONG INFERENCE,Native copy to 0x03060000 and zero fill through 0x0305FFFC,Physical RAM size UNKNOWN; mapped extent is emulator policy
+0x03DF8000,0x1000,Virtual config window,RW,TENTATIVE,Native high-window config fetches,Payload bytes are provisional
+0x03DF9000,0x4000,Virtual factory directory root 0x03DF9810,RW,TENTATIVE,Native lookup 0x03C098C2,Payloads are provisional board defaults
+0x03DFD000,0x1000,Virtual panel descriptor window,RW,TENTATIVE,Native descriptors 0x03DFD1F4/1AC/11C/0D8,Command bodies are guarded stubs
+0x03FA0000,0x20000,Descriptor NOR window stride 0x10000 count 2,RW command device,STRONG INFERENCE,Native AMD unlock/program/erase cycles,Completion timing is TENTATIVE; not file-backed
 0x06000000,0x10000,MMIO window,exact-width device,CONFIRMED,Reset STRH block and later halfword reads,Unknown reads trap; register map incomplete
+0x06002890,0x2A,IRQ mask set/clear pending and software trigger,exact-width device,CONFIRMED,Copied IRQ stub and native 0x03C15EBA,Physical acknowledge rules UNKNOWN
+0x06004008,0x0A,Frame and timer status,exact-width device,CONFIRMED,Native 0x03C1627E handlers,Bit meanings beyond the observed status bits UNKNOWN
+0x06006000,0x22,Frame counter and countdowns,exact-width device,CONFIRMED,Native 0x03C165D4 and 0x03C2426A,Physical tick rate UNKNOWN
+0x06009800,0x16,Serial FIFO control status TX RX,exact-width device,CONFIRMED,Native 0x03C1F1DC and 0x03C1F2E4,Controller identity UNKNOWN
+0x0600C300,0x20,Auxiliary serial/event bank,exact-width device,TENTATIVE,Native write 0x0600C31C=768 and read 0x0600C314,SIM protocol remains unidentified

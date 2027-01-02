@@ -5,15 +5,18 @@
 The external KJ155000 repair dump and its original 7z archive load by SHA-256
 or by the ARM vector table at file offset 0. Native reset, MMIO initialization,
 scatter copies, low-RAM remap and the first Thumb configuration reads execute
-from that image. Early boot then calls `0x03DFC12C` / `0x03DFC248`, which lie
-past the supplied `0x1A0000` bytes when the dump is mapped at `0x03C00000`.
-The emulator stops at that missing high window. Native GUI, keypad and
-save-state milestones remain open until a complete image is supplied.
-[Firmware identity](firmware-identification.md) · [Truncated image](truncated-image-evidence.md) · [Bring-up policy](bring-up-policy.md)
+from that image. Early boot then calls library entries in the missing
+`0x03DA0000`–`0x03DFFFFF` window. Default `high_window_hle` continues those
+calls with guarded HLE, a virtual factory directory and descriptor-window NOR
+commands. Native UI then clears and flushes the first 96×65 frame through the
+`ot311` palette. Frame IRQs, the timer walker and the service startup flag
+now run. The no-SIM screen, a host key transition and save states remain
+open.
+[Runtime milestones](runtime-milestones.md) · [Firmware identity](firmware-identification.md) · [Truncated image](truncated-image-evidence.md) · [Bring-up policy](bring-up-policy.md) · [High-window HLE](high-window-hle.md)
 
-The shared `"ot311"` LCD palette is already implemented. Framebuffer geometry,
-drive logic and key wiring are still unidentified. Published 96×65 coverage is
-not yet confirmed from this firmware.
+The shared `"ot311"` LCD palette is implemented. Firmware bounds and the
+native flush establish a 96×65 panel packed as nine 96-byte vertical pages
+at `0x03000320`. Pixel bytes leave through serial FIFO `0x06009808`.
 
 ## Run and configuration
 
@@ -29,15 +32,17 @@ Automatic detection matches the vector table. Profile fields live in
 `profiles/alcatel-ot311.json` and may be overridden with `--config` or `--set`.
 Unknown profile keys are rejected.
 
-The current support limit is the missing high image. A normal launch reports
-that diagnostic and does not invent the absent `0x03DA0000`–`0x03DFFFFF` bytes.
+A normal launch publishes the firmware clear frame and then idles while the
+UI and service tasks wait for the next message. The launch does not invent
+the absent `0x03DA0000`–`0x03DFFFFF` bytes. `--set high_window_hle=false`
+restores the missing-image diagnostic.
 
 ## Controls and host features
 
-The shared window palette for this model is `ot311`. Native display refresh
-and a physical key path are not yet available, so there is no verified keypad
-mapping. Headless runs write `trace.jsonl` and `summary.json` under the selected
-`--output` directory.
+The shared window palette for this model is `ot311`. The first native flush
+is a cleared panel. Keypad drive `0x06000824` and sense `0x06000820` answer
+the firmware scan with no key pressed. Headless runs write `trace.jsonl` and
+`summary.json` under the selected `--output` directory.
 
 ## Validation and limitations
 
@@ -48,18 +53,27 @@ SHA-256 `5254dbd159a0ab0dd061a33e29857abf3900698b892c52edd7990d0d6ba22320`:
 - raw and 7z intake produce the same runtime image
 - reset vectors, 43 early MMIO halfword writes, four scatter copies, low remap
 - Thumb reads of `0x06000818`, `0x0600080C` and `0x060080D4`
-- diagnostic stop at `0x03DFC248`
+- guarded high-window HLE, callback tasks, native panel flush and the first
+  `ot311` frame
+- frame IRQ delivery, the native timer flag, the ADC ready poll and the
+  service flag-16 receive
+- idle keypad sense `0x7F` and retained drive writes
 
-No IDA/decompiler C was supplied. Unknown MMIO reads trap. Reset-cause,
-cold-memory flags and the `0x060080D4` sample are TENTATIVE virtual inputs.
-Do not treat OT-715 register meanings as OT-311 facts.
+Unknown MMIO reads and unknown high-window calls trap. Reset-cause,
+cold-memory flags, the `0x060080D4` sample, virtual factory payloads and
+high-window HLE returns are labelled inputs. Do not treat OT-715 register
+meanings as OT-311 facts. See [runtime milestones](runtime-milestones.md).
 
 ## Evidence index
 
+- [Runtime milestones](runtime-milestones.md)
+- [High-window HLE](high-window-hle.md)
 - [Firmware identification](firmware-identification.md)
 - [Truncated image](truncated-image-evidence.md)
 - [Bring-up policy](bring-up-policy.md)
 - [Backlog](backlog.md)
 - [Runtime discoveries](runtime-discoveries.md)
+- Current blockers are listed on the [runtime milestones](runtime-milestones.md#current-known-blockers)
+  and [backlog](backlog.md) pages
 - [Evidence ledger](evidence-ledger.csv)
 - [Memory map](memory-map.csv)

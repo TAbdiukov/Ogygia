@@ -22,8 +22,12 @@ present beside the identical repair archives.
 ## Policy
 
 The emulator maps only the supplied bytes. It does not pad the window with
-`FF` or synthesize library code. A fetch or execute into the unmapped high
-window stops with the missing-image diagnostic. A later complete image that
-still carries the same vector table can be mapped at its real length.
+`FF` or synthesize library code. Default `high_window_hle` handles only
+established caller ABIs; unknown high-window calls trap. With HLE disabled, a
+fetch or execute into the unmapped high window stops with the missing-image
+diagnostic. A later complete image that still carries the same vector table
+can be mapped at its real length.
 
-Until that image exists, native first-frame and key milestones stay open.
+The first firmware clear frame is reached through guarded HLE. The no-SIM
+screen and the key milestone stay open. See
+[runtime milestones](runtime-milestones.md).
