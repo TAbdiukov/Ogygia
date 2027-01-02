@@ -17,6 +17,11 @@ Set `save_state_directory` in an editable host file or with
 five-slot convention; files are not interchangeable with PPSSPP save states.
 The original external firmware is still required when loading a state.
 
+OT-311 currently uses the same archive format from the headless CLI:
+`--save-state PATH` writes after the run stops, and `--load-state PATH`
+restores the phone before continuing. Shared-window slots are not available
+for this model yet.
+
 The OT-208 adapter retains device clocks, uncertainty, native request and
 ownership histories, and spent virtual-input budgets together with CPU and
 memory. Restore requires the matching external image, backend version and

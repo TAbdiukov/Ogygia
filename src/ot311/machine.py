@@ -75,6 +75,9 @@ class OT311Machine(CoreMachine):
         # The relocated program routine issues AMD NOR cycles against that
         # window, so it is a command device rather than plain RAM.
         self.nor = DescriptorNor(self, PROBE_RAM_BASE, PROBE_RAM_SIZE)
+        # Shared save-state protection looks for flash.path. The descriptor
+        # window has no host file; the alias keeps that check on this machine.
+        self.flash = self.nor
         self.nor.trace_enabled = trace is not None
         # Array reads stay on the mapped window. Command stores are repaired
         # from the committed NOR bytes before the following instruction.

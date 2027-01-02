@@ -32,7 +32,9 @@ continues only high-window calls whose caller ABI is established from this
 dump. Caller access is default-allow; an unfamiliar caller is not a denial.
 Unknown high-window calls trap. `--set high_window_hle=false` stops at
 the first fetch into that window. See [truncated image](truncated-image-evidence.md),
-[high-window HLE](high-window-hle.md) and [runtime milestones](runtime-milestones.md).
+[high-window HLE](high-window-hle.md),
+[HLE services](high-window-hle-services.md) and
+[runtime milestones](runtime-milestones.md).
 
 ## Modes
 

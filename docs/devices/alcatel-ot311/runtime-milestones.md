@@ -7,7 +7,8 @@ repair dump SHA-256 is
 original 7z archive SHA-256 is
 `5254dbd159a0ab0dd061a33e29857abf3900698b892c52edd7990d0d6ba22320`.
 [Operating guide](README.md) · [Bring-up policy](bring-up-policy.md) ·
-[Runtime discoveries](runtime-discoveries.md)
+[Runtime discoveries](runtime-discoveries.md) ·
+[HLE services](high-window-hle-services.md)
 
 The first useful OT-311 bar is the same sequence used for the earlier Alcatel
 ports: load the firmware, execute its bootstrap, reach tasking, draw the first
@@ -34,14 +35,14 @@ transition.
 | M0 | Intake and reproducibility | Raw dump and 7z archive load by hash. Identity is independent of filename. | A complete 2 MiB image, if one exists for this KJ155000 build |
 | M1 | CPU, endianness, mapping and entry | Little-endian ARM/Thumb execution from the file-0 vectors is established. The image maps at `0x03C00000`. | Competing silicon identifications remain UNKNOWN |
 | M2 | Bootstrap and memory map | Firmware performs the observed copies, remap and first Thumb configuration reads. Unknown MMIO still traps. | Incomplete physical memory map; see [memory map](memory-map.csv) |
-| M3 | External services and RTOS/HLE | Default `high_window_hle` supplies caller ABIs established from this dump. Caller access is default-allow. Unknown high-window calls trap. There is no return-zero fallback. [High-window HLE](high-window-hle.md) | Missing library bodies, parked task 6 at `0x03DDA019`, and complete save-state task contexts |
+| M3 | External services and RTOS/HLE | Default `high_window_hle` supplies caller ABIs established from this dump. Caller access is default-allow. Unknown high-window calls trap. There is no return-zero fallback. Save states retain HLE task contexts and queues. [High-window HLE](high-window-hle.md) | Missing library bodies and parked task 6 at `0x03DDA019` |
 | M4 | MMIO blockers and deterministic timing | Observed startup polls have labelled handlers: inhibit gate, free counter, serial FIFO, clock-mode, power, idle IRQ pending, frame/timer IRQs, ADC `0xEA`/`0xA8`, auxiliary event `0x0600C314` and keypad sense/drive. | Physical register meanings, conversion latency and a verified SIM serial path |
 | M5 | First display output | Native clear and flush publish a 96×65 `ot311` frame from serial pixel writes. Unchanged packed bytes are left alone. | Later firmware-drawn content and a verified refresh after UI messages |
 | M6 | Keypad and UI event delivery | Native scan reads idle sense `0x7F` after driving `0x06000824`. | Host press/release and a firmware UI transition |
 | M7 | GUI navigation and local applications | Not started. | Native screens, back/exit and scripted navigation |
 | M8 | Persistence and RTC | In-process NOR command handling exists for the two 64 KiB descriptor regions. | File-backed NVRAM, RTC and restart persistence |
 | M9 | Games, sound and richer peripherals | Not started. | Audio, games and additional interrupt sources |
-| M10 | Portability and release engineering | Device definition, profile, CLI selection and firmware tests exist. | Save states and packaged milestone checks |
+| M10 | Portability and release engineering | Device definition, profile, CLI selection, firmware tests and headless save states exist. | Packaged milestone checks and shared-window slots |
 
 ## Current boot result
 
@@ -58,14 +59,18 @@ status poll completes, and `0x0300014F` stays clear.
 
 Native UI `0x03C088B0` opens the panel, clears the page buffer and flushes
 864 serial pixel bytes. Queue `0x1009` then delivers the startup message
-from `0x03C09686`. The UI ignores that flag because the type is not 2 and
-flag bit 0 is clear, then waits on `0x1009` again.
+from `0x03C09686`. After the RAM-cell send fix, that delivery is a type-0
+flag `16`. The UI ignores it because the type is not 2 and flag bit 0 is
+clear, then waits on `0x1009` again.
 
 `0x03C183F6` posts flag `16` to queue `0x1004` through `0x03DE0100`.
 Service `0x03C0971E` receives that type-0 flag and calls `0x03C090EA`.
-After 4000 quanta the service state byte `0x03046AD3` is still 3, the UI
+Service-bind handlers now run as tasks. `0x03D0823E` consumes the 20480
+buffer and waits again. After 2000 quanta the service state byte
+`0x03046AD3` is still 3, queue `20483` still holds a type-1 buffer, the UI
 and service tasks are waiting again, and the captured frame is still the
-firmware clear. The no-SIM screen has not been identified.
+firmware clear. The no-SIM screen has not been identified. That idle phone
+is the reusable save-state checkpoint.
 
 Setting `high_window_hle` to false restores the earlier missing-image stop at
 the first high-window fetch. That strict path does not invent the absent
@@ -76,11 +81,12 @@ the first high-window fetch. That strict path does not invent the absent
 | Blocker | Current observation | Needed evidence |
 | --- | --- | --- |
 | No-SIM / idle screen | Captured frame is still the firmware clear | Native draw path and a changed `ot311` frame |
-| UI queue `4105` | Startup type-1 flag `0x10` is ignored; UI waits again | Later type-2 or flag-bit-0 message |
+| UI queue `4105` | Startup type-0 flag `0x10` is ignored; UI waits again | Later type-2 or flag-bit-0 message |
 | Service state 3 | Flag 16 reached `0x03C090EA`; channel open `0x03C09578` needs flag bit 0 | Next service flag or a proven delivery of the pending `0x1005` message |
 | Queue `0x1005` | Flag 1 from `0x03C09686` remains pending; no task waits on `0x1005` | Native consumer or library delivery rule |
 | `0x03DE0100` buffer requests | Word `0xFFFE` and descriptor `00 00 01` still publish only a handle | Type-1 receive ABI for those destinations |
-| Later HLE | `0x03DDF596` and `0x03DE0558` are used by native callers and are not yet implemented | Caller ABI before those fetches run |
+| Later HLE | `0x03DE0558` now returns 0 for the observed callers. `0x03DDF596` is still unimplemented and has not trapped | Caller ABI for `0x03DDF596` if that fetch runs |
+| Queue `20483` | Type-1 buffer remains pending; cache `0x03025350` holds handle `20483`; no task is blocked on that queue | Native receiver that later waits on `20483` |
 | Parked tasks | Task 6 at `0x03DDA019`; handlers `0x03DDE5A7` and `0x03DDE619` | In-image bodies or established caller messages |
 | Panel notify gate | `0x0304C788` remains 0 because tag `0x13` field `0x16` is 0 | Recovered factory byte or a later native write |
 | SIM serial | `0x0600C31C=768` written once; `0x0600C314` returns idle 0 | Native SIM command/response traffic |

@@ -133,6 +133,7 @@ TASK_READY_C = 0x03DDED42
 QUEUE_NOTIFY = 0x03DDFDE6
 QUEUE_TRY_RECEIVE = 0x03DDFE0A
 EVENT_FLAGS = 0x03DDEBB0
+SERVICE_PAIR = 0x03DE0558
 # Native 0x03C24778 indexes 20-byte records at 0x0303B754 by (id & 0x7FF).
 # The repair dump never writes that table after the BSS clear; the missing
 # library is treated as publishing a slot when the matching queue is opened.
@@ -271,6 +272,7 @@ SERVICES = {
     QUEUE_NOTIFY: 'queue_notify',
     QUEUE_TRY_RECEIVE: 'queue_try_receive',
     EVENT_FLAGS: 'event_flags',
+    SERVICE_PAIR: 'service_pair',
 }
 
 
@@ -303,6 +305,7 @@ class HighWindowHLE:
         self.callbacks = []
         self.armed_events = set()
         self.callbacks_started = False
+        self.pending_service_tasks = []
         self.contexts = {}
         self.next_object = 1
         self.queues = {}
@@ -848,6 +851,7 @@ class HighWindowHLE:
         # Boot continues into a native idle lock/loop. Tasks run when that
         # thread blocks on a contended mutex.
         self.scheduler_running = True
+        self._start_pending_service_tasks()
         return 0
 
     def _task_exit(self, *_unused):
@@ -961,6 +965,21 @@ class HighWindowHLE:
             self._spawn_task(entry['handler'], entry['queue'])
             self.machine.trace('hle', 'callback_task', handler=entry['handler'],
                                queue=entry['queue'], confidence='TENTATIVE')
+        self._start_pending_service_tasks()
+
+    def _start_pending_service_tasks(self):
+        pending = self.pending_service_tasks
+        self.pending_service_tasks = []
+        for callback, ident in pending:
+            self._spawn_service_task(callback, ident)
+
+    def _spawn_service_task(self, callback, ident):
+        # Bound service handlers such as 0x03D0823E and 0x03C9F1A0 are
+        # noreturn receive loops. Starting them as tasks is the same
+        # TENTATIVE library model used for callback registration.
+        self._spawn_task(callback, ident)
+        self.machine.trace('hle', 'service_task', handler=callback,
+                           ident=ident, confidence='TENTATIVE')
 
     def _slot_index(self, ident):
         index = ident & 0x7FF
@@ -1083,6 +1102,9 @@ class HighWindowHLE:
     def _heap_alloc(self, flags, size, handle, out, *_unused):
         # Callers pass a size and a prior handle, then use the stored pointer.
         # Nonzero is failure. The virtual block comes from the pool heap.
+        # 0x03D107EE and 0x03D0E61C pass a 16-byte header as the first
+        # argument, then submit the allocated buffer without a later attach.
+        # A zero first argument leaves the block cleared.
         if out == 0:
             raise Trap('OT311 heap alloc with null output')
         if size <= 0 or size > 0x10000:
@@ -1091,7 +1113,11 @@ class HighWindowHLE:
         address = self.pool_heap
         if address + aligned > POOL_HEAP_LIMIT:
             raise Trap('OT311 virtual pool heap exhausted')
-        self.machine.memory.write(address, b'\x00' * aligned)
+        block = bytearray(aligned)
+        if flags and self._guest_pointer(flags):
+            count = min(16, aligned)
+            block[:count] = self._read_bytes(flags, count)
+        self.machine.memory.write(address, bytes(block))
         self.pool_heap = address + aligned
         self.pool_blocks[address] = aligned
         self._store_word(out, address)
@@ -1156,7 +1182,10 @@ class HighWindowHLE:
 
     def _queue_header(self, header):
         # Native send sites write a 3-byte descriptor at frame+8 and pass the
-        # frame base. RAM handle cells are read from the pointer itself.
+        # frame base. RAM handle cells are only two bytes; a 12-byte read
+        # from 0x0304744C overlaps factory-ready 0x03047454.
+        if self._ram_handle_cell(header):
+            return 0, 0
         blob = self._read_bytes(header, 12)
         if blob[9] == 0 and header >= MAIN_RAM_BASE:
             return blob[8], blob[10]
@@ -1178,8 +1207,10 @@ class HighWindowHLE:
             if stored == 0:
                 # The missing send body is the only publisher of these cells.
                 self._store_half(header, dest)
-            if flag == 0:
-                flag = word
+            # Handle-cell sends are type-0 flag messages. The payload word is
+            # the mask later tested by 0x03C0971E and 0x03C185C0.
+            kind = 0
+            flag = word
         message = dict(type=kind, flag=flag, payload=payload, word=word)
         self.queues.setdefault(dest, deque()).append(message)
         self._refresh_slot(dest)
@@ -1261,10 +1292,26 @@ class HighWindowHLE:
         self.object_binds.append(dict(handle=handle, index=index, callback=callback))
         return 0
 
+    def _service_pair(self, first=0, second=0, *_unused):
+        # 0x03D0814E calls this with leftover registers, then treats nonzero
+        # as failure and continues into the 20480 receive. 0x03C19132 and
+        # 0x03C1AAB4 pass a stored UI handle and 4100 or 4101 and ignore the
+        # result. Side effects remain UNKNOWN; cold success is 0.
+        return 0
+
     def _service_bind(self, callback, ident, *_unused):
         # Callers pass a Thumb callback and the same service id, then treat
-        # nonzero as failure.
+        # nonzero as failure. 0x03D0E152 binds 0x03D0823E to 20480; that
+        # handler receives the type-1 buffer later submitted to 20480.
+        if callback == 0:
+            raise Trap('OT311 service bind with null callback')
+        if ident == 0:
+            raise Trap('OT311 service bind with null id')
         self.services.append(dict(kind='bind', ident=ident, callback=callback))
+        if self.scheduler_running or self.callbacks_started:
+            self._spawn_service_task(callback, ident)
+        else:
+            self.pending_service_tasks.append((callback, ident))
         return 0
 
     def _service_arm(self, *_unused):

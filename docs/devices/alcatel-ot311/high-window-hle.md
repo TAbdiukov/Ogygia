@@ -9,6 +9,9 @@ Caller access is default-allow. An unfamiliar caller is not a denial.
 Implemented services still validate their own arguments. See
 `src/ot311/hle_access.py`.
 
+The [service catalog](high-window-hle-services.md) records each implemented
+address, its arguments, return, side effects, traps and caller evidence.
+
 ## Display-related stubs
 
 Native panel descriptors at `0x03DFD1F4`, `0x03DFD1AC`, `0x03DFD11C` and
@@ -68,13 +71,17 @@ helpers write the hardware mask set/clear halves.
 | `0x03DDFCC8` / `0x03DDFCD4` / `0x03DDFD32` | record init, push and pop | TENTATIVE bookkeeping for native `0x03D4DA04` |
 
 Unknown high-window calls still trap with the caller LR and argument
-registers. `0x03DDF596` and `0x03DE0558` appear in native callers and are
-not implemented; a fetch of either address traps.
+registers. `0x03DE0558` returns 0 for the observed callers. `0x03DDF596`
+appears in native callers and is not implemented; a fetch of that address
+traps. The full per-service contracts are in the
+[service catalog](high-window-hle-services.md).
 
 ## Open HLE boundaries
 
 - Buffer-shaped `0x03DE0100` delivery for queues whose receivers require
   type 1
+- Pending type-1 buffer on queue `20483`; the `0x03D106D2` cache already
+  holds that handle, and no task is blocked on the queue
 - Whether queue `0x1005` messages should wake the service task that
   registered on that queue and receives `4100`
 - Parked high-window task bodies at `0x03DDA019`, `0x03DDE5A7` and

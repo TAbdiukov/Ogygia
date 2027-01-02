@@ -9,6 +9,7 @@ from phoneemu.at_interfaces import add_at_arguments, at_requests, list_channels
 from phoneemu.crash_report import crash_reporter
 from phoneemu.device_definition import load_host_settings
 from phoneemu.errors import Trap
+from phoneemu.savestates import load_state, save_state
 from phoneemu.trace import Trace
 
 from .machine import OT311Machine
@@ -33,6 +34,10 @@ def build_parser():
     parser.add_argument('--fresh-nvram', action='store_true')
     parser.add_argument('--read-only-nvram', action='store_true')
     parser.add_argument('--max-quanta', type=int)
+    parser.add_argument('--load-state', type=Path,
+                        help='Resume a complete compatible state; external firmware is still required')
+    parser.add_argument('--save-state', type=Path,
+                        help='Save a complete state when this run stops at a supported boundary')
     parser.add_argument('--output', type=Path,
                         default=device_artifact_root('alcatel-ot311') / 'latest')
     parser.add_argument('--trace', default='boot,mmio,assertion,cpu,bootstrap')
@@ -74,8 +79,16 @@ def main(argv=None):
     status = 1
     try:
         machine = OT311Machine(args.firmware, profile=profile, trace=trace, stop_at=args.stop_at)
+        if args.load_state is not None:
+            replacement = load_state(machine, args.load_state)
+            machine = replacement
+            trace('boot', 'host_state_loaded', path=str(args.load_state))
         result = machine.run(budget)
         status = 0 if result != 'budget_exhausted' else 2
+        if args.save_state is not None:
+            save_state(machine, args.save_state,
+                       protected_inputs=tuple(path for path in (args.firmware, args.config,
+                                                                args.load_state) if path is not None))
     except (Trap, ValueError, OSError) as error:
         result = str(error)
         status = 1

@@ -28,7 +28,8 @@ evidence only.
   `0x03C09578`
 - Native consumer or delivery rule for the pending queue `0x1005` flag
 - Buffer-shaped `0x03DE0100` delivery for type-1 receivers
-- Later unimplemented HLE `0x03DDF596` and `0x03DE0558`
+- Later unimplemented HLE `0x03DDF596`; `0x03DE0558` currently returns 0
+- Pending type-1 buffer on queue `20483` with no blocked receiver
 - Parked task 6 at `0x03DDA019` and parked handlers `0x03DDE5A7` /
   `0x03DDE619`
 - Tag `0x13` field `0x16` / panel notify gate `0x0304C788`
@@ -36,5 +37,5 @@ evidence only.
 - Complete firmware image covering `0x03DA0000`–`0x03DFFFFF`
 - Host keypad contacts and one native key-to-UI transition
 - Durable NOR/NVRAM beyond the in-process descriptor window
-- Save states
+- Shared-window save-state slots; headless `--save-state` / `--load-state` exist
 - Labelled meaning of retained write `0x060028DC`

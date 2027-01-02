@@ -202,13 +202,14 @@ later read by `0x03DDFDE6` and `0x03DDFE0A`.
 - Service progress past state 3, including the unread queue `0x1005` flag
   and the unopened channel behind `0x03C09578`
 - Buffer-shaped `0x03DE0100` delivery for type-1 receivers
-- Unimplemented later HLE such as `0x03DDF596` and `0x03DE0558`, if those
-  callers run
+- Unimplemented later HLE `0x03DDF596`, if that caller runs. `0x03DE0558`
+  currently returns 0
 - Parked task 6 at `0x03DDA019`, and parked handlers `0x03DDE5A7` /
   `0x03DDE619`
 - Tag `0x13` field `0x16` / `0x0304C788` still 0
 - Auxiliary SIM serial beyond the idle `0x0600C314` read
 - Host keypad contacts and one key-to-UI transition
-- Durable NOR/NVRAM, save states, and a complete 2 MiB image if one exists
+- Durable NOR/NVRAM and a complete 2 MiB image if one exists
+- Shared-window save-state slots; headless archives already restore the idle phone
 - Labelled meaning of retained write `0x060028DC`, written as 3 by
   `0x03C1076E`

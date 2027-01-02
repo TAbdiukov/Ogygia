@@ -11,6 +11,7 @@
     "settings": "ot311.profile:load_profile",
     "detector": "ot311.firmware:is_ot311",
     "image_identity": "ot311.firmware:is_ot311",
+    "state_adapter": "ot311.state:state_adapter",
     "firmware_preview": "ot311.preview:capture_preview"
   },
   "cpu": {
@@ -78,7 +79,7 @@
   "model_settings": {
     "example": "profiles/alcatel-ot311.json",
     "reference": "docs/devices/alcatel-ot311/README.md",
-    "policy": "OT-311 profile fields are validated by OT311Profile. Reset-cause is a TENTATIVE virtual input. Native GUI, keypad, flash commands and save states remain open."
+    "policy": "OT-311 profile fields are validated by OT311Profile. Reset-cause is a TENTATIVE virtual input. Native GUI and keypad remain open. Headless save states restore CPU, RAM, HLE task contexts and the descriptor NOR window."
   },
   "documentation": {
     "index": "docs/devices/alcatel-ot311/README.md",
