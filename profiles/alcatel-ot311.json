@@ -7,5 +7,6 @@
   "reset_cause": 1,
   "cold_memory_flags": 0,
   "board_status": 0,
+  "high_window_hle": true,
   "mode": "strict"
 }

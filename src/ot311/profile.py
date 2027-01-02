@@ -14,6 +14,7 @@ class OT311Profile:
     reset_cause: int = 1
     cold_memory_flags: int = 0
     board_status: int = 0
+    high_window_hle: bool = True
     mode: str = 'strict'
 
     def __post_init__(self):
@@ -33,6 +34,8 @@ class OT311Profile:
             raise ValueError('OT311 cold_memory_flags must be a word')
         if type(self.board_status) is not int or not 0 <= self.board_status <= 0xFFFF:
             raise ValueError('OT311 board_status must be a halfword')
+        if type(self.high_window_hle) is not bool:
+            raise ValueError('OT311 high_window_hle must be boolean')
         if self.mode not in ('strict', 'ui-first'):
             raise ValueError('OT311 mode must be strict or ui-first')
 

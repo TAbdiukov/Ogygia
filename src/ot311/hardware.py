@@ -18,6 +18,12 @@ MMIO_SIZE = 0x10000
 LOW_RAM_SIZE = 0x60000
 MAIN_RAM_BASE = 0x03000000
 MAIN_RAM_SIZE = 0x100000
+# Native 0x03C0A0DC selects descriptor 0x03C262EC: base 0x03FA0000, stride
+# 0x10000, count 2. The relocated program routine issues AMD NOR unlock and
+# program cycles against that window. Physical chip identity remains UNKNOWN;
+# the mapped extent follows the descriptor the firmware itself walks.
+PROBE_RAM_BASE = 0x03FA0000
+PROBE_RAM_SIZE = 0x20000
 HIGH_IMAGE_START = IMAGE_BASE + IMAGE_SIZE  # 0x03DA0000 for the repair dump
 
 BOOT_ENTRIES = {
