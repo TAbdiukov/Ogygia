@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 from time import monotonic, sleep
+from types import SimpleNamespace
+from unittest.mock import Mock
 import wave
 
 from PIL import Image
@@ -16,8 +18,8 @@ from phoneemu.firmware_library import FirmwareSource
 from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.host_startup import start_host_window
 from phoneemu.library_window import PANEL, LibraryWindow
-from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT
-from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_wav
+from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT, status_strip_rect
+from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_original, save_wav
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
 
@@ -590,6 +592,9 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
         assert sdl.display.get_caption()[0].startswith('Ogygia Media Player')
         window.open_external()
         assert window.track.name == 'sample.MID'
+        window.draw()
+        assert window.export_original not in [action for _, action in window.buttons]
+        assert 'Save original…' not in dict(window.menus()['File'])
         window.play()
         wait_for(window, lambda: window.clip is not None)
         assert window.channel is not None
@@ -603,6 +608,60 @@ def test_player_plays_and_exports_the_same_model_audio(sdl, monkeypatch, tmp_pat
             save_wav(window.clip, midi, protected=(midi,))
     finally:
         window.close()
+
+
+@pytest.mark.parametrize('size', [(870, 620), (365, 540)])
+def test_player_saves_the_selected_guest_file_without_rendering(sdl, monkeypatch, tmp_path, size):
+    import sys
+
+    track = Track('Original sound.seq', b'.SEQ\x00binary sound data\xff')
+    destination = tmp_path / track.name
+    save_dialog = Mock(side_effect=['', str(destination)])
+    monkeypatch.setitem(sys.modules, 'tkinter', SimpleNamespace(
+        Tk=Mock, filedialog=SimpleNamespace(asksaveasfilename=save_dialog),
+    ))
+    monkeypatch.setattr(player, 'render_track', lambda *args: pytest.fail('Original export must not render audio'))
+    window = player.Player('alcatel-ot715', directory=tmp_path)
+    try:
+        window.screen = sdl.display.set_mode(size, sdl.RESIZABLE)
+        window.guest = (track,)
+        window.draw()
+        assert 'Save original…' not in dict(window.menus()['File'])
+        assert window.export_original not in [action for _, action in window.buttons]
+        window.select(track)
+        window.buttons.clear()
+        window.draw()
+        window.draw_menus()
+        controls = {action: rect for rect, action in window.buttons}
+        original, wav = controls[window.export_original], controls[window.export]
+        assert original.bottom < status_strip_rect(window.screen).top
+        assert not original.collidelistall([rect for action, rect in controls.items()
+                                           if action != window.export_original])
+        if size[0] == 870:
+            assert original.top == wav.top and original.left > wav.right
+        else:
+            assert original.left == wav.left and original.top > wav.bottom
+
+        window.dispatch(sdl.event.Event(sdl.MOUSEBUTTONDOWN, button=1, pos=original.center))
+        save_dialog.assert_called_once()
+        assert not destination.exists()
+        window.invoke(dict(window.menus()['File'])['Save original…'])
+        assert save_dialog.call_args.kwargs['initialfile'] == track.name
+        assert save_dialog.call_args.kwargs['defaultextension'] == '.seq'
+        assert destination.read_bytes() == track.data
+        assert window.clip is None and window.status == f'Saved {destination}'
+    finally:
+        window.close()
+
+
+def test_original_export_preserves_firmware_inputs(tmp_path):
+    firmware = tmp_path / 'scat.sca'
+    firmware.write_bytes(b'firmware input')
+    track = Track('Original.mid', b'MThd\x00')
+    for protected in (firmware, tmp_path):
+        with pytest.raises(ValueError, match='preserve the input'):
+            save_original(track, firmware, protected=(protected,))
+        assert firmware.read_bytes() == b'firmware input'
 
 
 def test_player_notice_follows_selected_ot715_synthesis_format(sdl, monkeypatch, tmp_path):
@@ -823,7 +882,8 @@ def test_guest_sound_can_be_rendered_and_opened_as_an_external_file(env, device,
     rendered = render_track(device, track, source)
     assert rendered.duration > 0 and any(rendered.pcm)
     path = tmp_path / track.name
-    path.write_bytes(track.data)
+    save_original(track, path, protected=(source,))
+    assert path.read_bytes() == track.data
     assert render_track(device, open_track(path, device), source) == rendered
 
 

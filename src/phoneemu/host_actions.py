@@ -122,7 +122,7 @@ def choose_firmware_directory(initial):
         root.destroy()
 
 
-def choose_player_file(extensions, *, wav_name=None):
+def choose_player_file(extensions, *, wav_name=None, original_name=None):
     import tkinter
     from tkinter import filedialog
 
@@ -134,6 +134,14 @@ def choose_player_file(extensions, *, wav_name=None):
             return filedialog.asksaveasfilename(parent=root, title='Save as WAV',
                 initialfile=wav_name, defaultextension='.wav',
                 filetypes=(('WAV audio', '*.wav'),)) or None
+        if original_name is not None:
+            name = Path(original_name).name
+            suffix = Path(name).suffix
+            filetypes = (('All files', '*.*'),)
+            if suffix:
+                filetypes = (('Original sound', '*' + suffix), *filetypes)
+            return filedialog.asksaveasfilename(parent=root, title='Save original sound',
+                initialfile=name, defaultextension=suffix, filetypes=filetypes) or None
         patterns = ' '.join('*' + extension for extension in extensions)
         return filedialog.askopenfilename(parent=root, title='Open sound file',
             filetypes=(('Phone sounds', patterns), ('All files', '*.*'))) or None

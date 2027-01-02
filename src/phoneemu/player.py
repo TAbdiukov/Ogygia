@@ -11,8 +11,11 @@ from .firmware_preview import read_device_preview
 from .host_font import wrap_lines
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .player_media import guest_tracks, open_track, player_devices, render_track, save_wav
+from .player_media import guest_tracks, open_track, player_devices, render_track, save_original, save_wav
 from .screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES
+
+
+SAVE_ORIGINAL_LABEL = 'Save original…'
 
 
 def _validate_source(path, device_id):
@@ -64,6 +67,10 @@ class Player(LibraryWindow):
     @property
     def firmware(self):
         return self.source.path if self.source is not None else None
+
+    @property
+    def has_guest_track(self):
+        return any(track is self.track for track in self.guest)
 
     def remember_sources(self, sources):
         for source in sources:
@@ -227,12 +234,24 @@ class Player(LibraryWindow):
             self.set_status(f'Saved {destination}')
         self._use_clip(save)
 
+    def export_original(self):
+        if not self.has_guest_track:
+            return
+        track = self.track
+        destination = choose_player_file((), original_name=track.name)
+        if destination:
+            save_original(track, destination, protected=(self.firmware,))
+            self.set_status(f'Saved {destination}')
+
     def menus(self):
         available = self.track is not None and self.render_request is None
-        menus = {'File': [('Choose firmware…', self.choose_guest),
-                          ('Open sound file…', self.open_external if self.device_id else None),
-                          ('Save as WAV…', self.export if available else None),
-                          (f'Close {MEDIA_PLAYER_LABEL}', lambda: setattr(self, 'closed', True))],
+        files = [('Choose firmware…', self.choose_guest),
+                 ('Open sound file…', self.open_external if self.device_id else None),
+                 ('Save as WAV…', self.export if available else None)]
+        if self.has_guest_track:
+            files.append((SAVE_ORIGINAL_LABEL, self.export_original))
+        files.append((f'Close {MEDIA_PLAYER_LABEL}', lambda: setattr(self, 'closed', True)))
+        menus = {'File': files,
                  'Playback': [('Play', self.play if available else None),
                               ('Stop', self.stop if self.channel is not None else None)]}
         if self.device_tabs:
@@ -320,7 +339,15 @@ class Player(LibraryWindow):
         notice = wrap_lines(self.small, self.track_notice, side) if self.track_notice else ()
         line_height = self.small.get_linesize() + 2
         notice_height = len(notice) * line_height
-        cover = pg.Rect(22, 110, side, min(226, max(56, height - 348 - notice_height)))
+        gap = 8
+        save_width = min(139, (side - gap) // 2)
+        stack_exports = save_width < 114
+        has_original = self.has_guest_track
+        if stack_exports or not has_original:
+            save_width = 139
+        extra_height = 42 if stack_exports else 0
+        cover_height = min(226, max(56, height - 348 - notice_height - extra_height))
+        cover = pg.Rect(22, 110, side, cover_height)
         pg.draw.rect(self.screen, INSET, cover, border_radius=8)
         if self.preview:
             self.artwork(self.preview, cover.inflate(-24, -24))
@@ -349,7 +376,11 @@ class Player(LibraryWindow):
                     self.stop if self.channel is not None else None)
         self.button(pg.Rect(22, y + 112, 139, 35), 'Open sound file…',
                     self.open_external if self.device_id else None, font=self.small)
-        self.button(pg.Rect(22, y + 154, 139, 35), 'Save as WAV…', self.export if ready else None)
+        wav_rect = pg.Rect(22, y + 154, save_width, 35)
+        self.button(wav_rect, 'Save as WAV…', self.export if ready else None)
+        if has_original:
+            original_rect = wav_rect.move(0, 42) if stack_exports else wav_rect.move(save_width + gap, 0)
+            self.button(original_rect, SAVE_ORIGINAL_LABEL, self.export_original)
         if width - x < 145:
             return
         self.paint_text('Guest sound library', x, 113, width=width - x - 22)

@@ -1,5 +1,6 @@
-"""Read-only sound catalogues, playback dispatch and WAV export."""
+"""Read-only sound catalogues, playback dispatch and sound export."""
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -61,18 +62,36 @@ def render_track(device_id, track, firmware=None):
     return AudioClip(pcm, rate)
 
 
-def save_wav(clip, destination, *, protected=()):
+@contextmanager
+def _audio_output(destination, protected):
     path = Path(destination).resolve()
+    existing = path.exists()
     for source in protected:
-        if source is not None and (path == source.resolve()
-                or path.exists() and source.is_file() and path.samefile(source)):
+        if source is None:
+            continue
+        source = source.resolve()
+        if (path == source
+                or existing and source.is_dir() and path.is_relative_to(source)
+                or existing and source.is_file() and path.samefile(source)):
             raise ValueError('Choose a different path to preserve the input file.')
     with NamedTemporaryFile(dir=path.parent, prefix='.ogygia-audio-', delete=False) as stream:
         temporary = Path(stream.name)
     try:
-        with wave.open(str(temporary), 'wb') as stream:
-            stream.setparams((1, 2, clip.rate, 0, 'NONE', 'not compressed'))
-            stream.writeframes(clip.pcm)
+        yield temporary
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def save_original(track, destination, *, protected=()):
+    if track.path is not None:
+        raise ValueError('Choose a sound from the Guest sound library.')
+    with _audio_output(destination, protected) as temporary:
+        temporary.write_bytes(track.data)
+
+
+def save_wav(clip, destination, *, protected=()):
+    with _audio_output(destination, protected) as temporary:
+        with wave.open(str(temporary), 'wb') as stream:
+            stream.setparams((1, 2, clip.rate, 0, 'NONE', 'not compressed'))
+            stream.writeframes(clip.pcm)

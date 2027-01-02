@@ -147,9 +147,11 @@ firmware…** adds a local image to the Player.
 An open handset offers **File → Media Player…** with its device and firmware
 selected. The Player loads the active phone's cover and sounds on demand.
 Choose an entry in the **Guest sound library** or use **Open sound file…**
-for a host file, then choose **Play** or **Save as WAV…**. The Player uses the
-same firmware artwork as the dashboard and opens its own window and audio
-output in a separate process.
+for a host file, then choose **Play** or **Save as WAV…**. For a guest library
+selection, **Save original…** copies the exact sound file bytes in their
+native format and suggests the library filename. The Player uses the same
+firmware artwork as the dashboard and opens its own window and audio output
+in a separate process.
 
 The Player starts with the **Screen** palette selected in the handset window
 or dashboard that opened it. **Device default** uses each phone's original
