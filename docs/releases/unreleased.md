@@ -130,6 +130,21 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Alcatel OT-208
 
+- **No-SIM Home and standby.** Fixed crashes when the firmware replaces a
+  cancelled receive scan and starts a fresh scan after the replacement finishes.
+  A headless cold boot from read-only NVRAM reached native Home. A later
+  standby replay verified the next scan and its save-state restore.
+  [Receive handoff evidence](../devices/alcatel-ot208/receive-job-epochs.md#handoff-with-168-original-requests)
+- **TEST SIM startup.** Fixed crashes during card initialization, an FM interrupt,
+  and the handoff between batches in the initial receive scan. A cold boot
+  from read-only NVRAM reached native **Searching…**. A resumed run stayed on
+  that screen through all 2,740 requests in the initial scan.
+  [Persisted SIM startup evidence](../devices/alcatel-ot208/sim-t0-debug-discard.md#first-select-with-persisted-storage)
+- **Faster no-SIM menu scrolling.** Reduced audio-history copying and overhead
+  for hardware register reads and writes. In the final matched six-press
+  replay, the read optimization lowered median host time from 11.43 to
+  10.74 seconds while preserving native key events, frame updates, and saved state.
+  [Scrolling benchmarks](../devices/alcatel-ot208/performance.md#repeated-scrolling-without-a-sim)
 - **Startup queue progress.** The unlocked phone window displays the
   acknowledged send sequence from the console, up to an 800-step startup
   reference.
