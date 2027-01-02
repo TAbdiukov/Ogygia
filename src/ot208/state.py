@@ -1513,11 +1513,12 @@ def _validate_runtime_epoch(machine):
         if receive is not None and receive._last_job is not None and 'following_output_epoch_sha256' in receive._last_job:
             from .native_receive_job_cancellation import digest
             snapshot=owner.initial_output_snapshot();triplet=receive._triplet
+            output_end = snapshot['global_output_base'] + 4
             if (not snapshot['completed'] or receive._last_job['following_output_epoch_sha256']!=digest(snapshot)
-                    or receive._last_job.get('global_output_consumer')!=168 or type(triplet) is not dict
+                    or receive._last_job.get('global_output_consumer')!=output_end or type(triplet) is not dict
                     or triplet.get('following_output_epoch_sha256')!=digest(snapshot)
                     or triplet.get('following_original_request_history_sha256')!=digest(machine.dsp_runtime_request._requests)
-                    or triplet.get('following_global_output_end')!=168):
+                    or triplet.get('following_global_output_end')!=output_end):
                 raise ValueError('OT208 final old triplet lacks its actual following output receipt')
     except (Trap,KeyError,TypeError,IndexError) as error:
         raise ValueError('Invalid OT208 replacement receive output history: '+str(error)) from error

@@ -277,7 +277,8 @@ class VirtualReceiveJobUnderflowInputs:
     def _following_proof(self,cancellation,count):
         if (cancellation is None or self._serial!=cancellation[1]['effective_target']
                 or self._words_at(0xBB624,1)[0]==count):return None
-        _guard(self._following is not None and self._serial==count==164 and self._words==477+self._stage,
+        _guard(self._following is not None and self._serial==count
+            and self._words==3*(count-5)+self._stage,
             'the final old triplet requires the separate following MCU output owner')
         snapshot=self._following()
         # This path runs for only the three final old words. Future job words
@@ -667,7 +668,8 @@ class VirtualReceiveJobUnderflowInputs:
         gains = struct.unpack('<4h', self._ordinary(0xBB600, 8))
         expected_channels = tuple(channel_for(count - 3 + index) for index in range(4))
         if following is not None:
-            _guard(not immediate and slot==3 and self._serial==164, 'following outputs cannot transfer ownership of a new input')
+            _guard(not immediate and slot==3 and self._serial==following['snapshot']['global_output_base'],
+                'following outputs cannot transfer ownership of a new input')
             expected_channels=tuple(channel_for(index+1) for index in range(4))
             expected_gains=[]
             for index,row in enumerate(following['snapshot']['requests']):

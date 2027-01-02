@@ -15,6 +15,7 @@ from . import receive_scan_restart
 
 
 COMMIT_PC=REQUEST_PC+2
+CANCELLED_TAIL_END = 168
 
 
 def _guard(condition,detail):
@@ -71,6 +72,9 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
     def _request_limit(self):
         return self._output_base() + (JOB_TARGET if self._normal_restart else self._output_limit)
 
+    def _extended_cancelled_tail(self):
+        return self.global_output_base == CANCELLED_TAIL_END
+
     def _context(self,address,sp,**unused):
         return super()._context(address,sp,logical_offset=self._output_base())
 
@@ -107,11 +111,15 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             original_receive_history_sha256=digest(receive),last_original_request_sha256=digest(records[-1]),
             original_global_output_end=self.global_output_base,source_old_input_words=receive['issued_test_words'],
             source_old_next_logical_serial=receive['next_logical_serial'],job_serial=self.job_serial,job_address=self.job_address)
+        if self._extended_cancelled_tail():
+            _guard(pre['source_request_count'] == 164, 'the extended drain requires its native four-command tail')
+            parents.update(original_bpi_data_writes=records[-1]['bpi_prefix_proof']['data_writes'],
+                original_input_prefix_tick=receive['latest_input']['device_tick'])
         _guard(self._parents is None or parents==self._parents, 'an actual predecessor history changed during the new output batch')
         return runtime,cancel,receive,parents
 
     def _job_proof(self,serial,producer):
-        if self._normal_restart:
+        if self._normal_restart or self._extended_cancelled_tail() and serial >= self.global_output_base+4:
             return receive_scan_restart.job(self, serial, producer)
         if self.global_output_base+1096<=serial<self.global_output_base+1100:
             from .receive_job_epoch_credit_cycle import job_proof
@@ -143,7 +151,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             result_fifo_consumer=queue[24],scheduling_retired=False,predecessor_history_sha256=digest(parents))
 
     def _bpi_prefix_proof(self,bpi,words,serial,job):
-        if self._normal_restart:
+        if self._normal_restart or self._extended_cancelled_tail():
             return receive_scan_restart.bpi_prefix(self, bpi, words, serial, job)
         if serial>=self.global_output_base+1096:
             from .receive_job_epoch_credit_cycle import bpi_prefix
@@ -172,9 +180,19 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
 
     def write_override(self,address,width,value,*,pc,sp=None):
         if not self.enabled or pc!=REQUEST_PC:return False
-        if not self._requests and (int.from_bytes(self._ordinary(0xBB624,4),'little')<=self.global_output_base
-                or int.from_bytes(self._ordinary(0x45860,4),'little')!=self.job_address):
-            return False  # Earlier outputs and the original job retain their own owner.
+        if not self._requests:
+            producer, consumer = struct.unpack('<2I', self._ordinary(0xBB620, 8))
+            if (consumer <= self.global_output_base
+                    or int.from_bytes(self._ordinary(0x45860,4),'little') != self.job_address):
+                return False
+            if self._cancel().get('effective_target') == CANCELLED_TAIL_END:
+                # The active scheduler has changed, but the original job still
+                # owns any queued output up to its committed cancellation target.
+                if consumer <= CANCELLED_TAIL_END:
+                    return False
+                _guard((producer, consumer) == (CANCELLED_TAIL_END+4, CANCELLED_TAIL_END+1),
+                    'the first replacement command must follow the full cancelled output prefix')
+                self.global_output_base = CANCELLED_TAIL_END
         before=len(self._requests)
         try:
             _guard(self._invalid is None and self._pending_commit is None, 'invalidated output or missing previous next-PC commit')
@@ -197,13 +215,14 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             self._invalid=dict(pc=pc,reason=str(error));raise
 
     def observe_instruction(self,pc):
-        if not self._normal_restart and pc in(0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E):
+        legacy = not self._normal_restart and not self._extended_cancelled_tail()
+        if legacy and pc in(0x0819A740,0x0819A74E,0x0819A750,0x0819A756,0x0819A758,0x0819BA4E):
             from .receive_job_epoch_credit_observer import observe_credit_instruction
             from .receive_job_epoch_credit_chain import observe_credit_instruction as observe_next_credit
             try:return observe_next_credit(self,pc) or observe_credit_instruction(self,pc)
             except Trap as error:
                 self._invalid=dict(pc=pc,reason=str(error));raise
-        if not self._normal_restart and pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
+        if legacy and pc in(0x080F8288,0x0819ACEC,0x080F829A,0x0819A8BC):
             from .receive_job_epoch_end import observe_native_end
             try:return observe_native_end(self,pc)
             except Trap as error:
@@ -217,7 +236,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 and hashlib.sha256(self._ordinary(pre['frame_sp'],0x80)).hexdigest()==pre['native_frame_sha256']
                 and digest(record)==pre['request_sha256'] and self._clock()>=pre['device_tick'],
                 'next-PC commit lost its actual store, exact frame or original native register context')
-            if not self._normal_restart:
+            if legacy or self._extended_cancelled_tail() and index < 4:
                 self._sources()
             self._commits.append(dict(pc=pc,request_sha256=digest(record),pre_store_sha256=digest(pre),device_tick=self._clock()))
             self._pending_commit=None
@@ -229,6 +248,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         if self._normal_restart:
             return receive_scan_restart.read(self, address, width, **context)
         if not self._input_enabled or not self._requests:return None
+        if self._extended_cancelled_tail():
+            return receive_scan_restart.read(self, address, width, **context)
         from .receive_job_epoch_inputs import read_initial_input
         try:
             if self._input_serial==1096:
@@ -261,7 +282,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         _guard(type(self._normal_restart) is bool and type(self._scan_history) is list
             and (self._normal_restart or self._scan_address is None and not self._scan_history),
             'invalid native restart selection')
-        if self._normal_restart:
+        if self._normal_restart or self._extended_cancelled_tail():
             receive_scan_restart.validate(self)
             return
         _guard(type(self.enabled) is bool and type(self.job_serial) is int and self.job_serial==2
@@ -365,17 +386,20 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
             invalidating_native_observation=deepcopy(self._invalid),issued_test_words=self._input_words,
             input_scope=('DELIBERATE VIRTUAL underflow for the verified scan after normal completion; physical RF/DSP meanings UNKNOWN'
                 if self._normal_restart else
+                'DELIBERATE VIRTUAL underflow for the verified replacement after the extended cancelled tail; physical RF/DSP meanings UNKNOWN'
+                if self._extended_cancelled_tail() and self._input_enabled else
                 'DELIBERATE VIRTUAL underflow for observed job2 only; actual native request/credit pipeline; physical RF/DSP meanings UNKNOWN'
                 if self._input_enabled else 'strict; no replacement-job sample, companion word, status, IRQ or completion is supplied'))
 
     def snapshot(self):
         result=dict(self._metadata(),requests=deepcopy(self._requests),
             native_pre_stores=deepcopy(self._pre_stores),native_commits=deepcopy(self._commits))
-        if self._normal_restart:
-            result.update(completed_refreshes=deepcopy(self._scan_history),
-                next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
+        if self._normal_restart or self._extended_cancelled_tail():
+            result.update(next_job_logical_serial=self._input_serial,next_word_index=self._input_stage,
                 latest_virtual_input=deepcopy(self._input_latest),
                 first_virtual_input_device_tick=self._input_first_tick,last_virtual_input_device_tick=self._input_last_tick)
+            if self._normal_restart:
+                result['completed_refreshes'] = deepcopy(self._scan_history)
         elif self._input_enabled:
             from .receive_job_epoch_resume import normal_limit
             from .receive_job_epoch_credit_cycle import capture_limit
@@ -422,8 +446,11 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
 
 def validated_output_batch(state,*,original_request_history_sha256,last_original_request_sha256,cancellation_snapshot):
     """Join one fully observed four-store/four-commit batch, without live reads."""
+    base = cancellation_snapshot.get('effective_target')
+    _guard(type(base) is int and base in (164, CANCELLED_TAIL_END), 'unknown cancelled output boundary')
+    end = base + 4
     expected=dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,job_serial=2,job_address=0x44590,
-        global_output_base=164,native_output_limit=4,request_count=4,pending_request_count=4,pending=True,
+        global_output_base=base,native_output_limit=4,request_count=4,pending_request_count=4,pending=True,
         completed=True,sequence_pending=False,pending_commit=None,invalidating_native_observation=None,issued_test_words=0)
     _guard(isinstance(state,dict) and all(type(state.get(k)) is type(v) and state[k]==v for k,v in expected.items()),
         'following work requires its actual complete MCU-only output batch')
@@ -432,23 +459,24 @@ def validated_output_batch(state,*,original_request_history_sha256,last_original
         and parents.get('original_request_history_sha256')==original_request_history_sha256
         and parents.get('last_original_request_sha256')==last_original_request_sha256
         and parents.get('native_cancellation_sha256')==digest(cancellation_snapshot)
-        and parents.get('original_global_output_end')==164 and parents.get('source_old_input_words')==477
-        and parents.get('source_old_next_logical_serial')==164
+        and parents.get('original_global_output_end')==base and parents.get('source_old_input_words')==3*(base-5)
+        and parents.get('source_old_next_logical_serial')==base
         and parents.get('job_serial')==2 and parents.get('job_address')==0x44590,
         'following output batch lost its immutable original request/cancellation parents')
     records,stores,commits=(state.get(k) for k in('requests','native_pre_stores','native_commits'))
     _guard(all(isinstance(rows,list) and len(rows)==4 for rows in(records,stores,commits)), 'following native stages are incomplete')
     last_tick=-1
+    bpi_anchor = 4 + 5*base
     for index,(record,pre,commit) in enumerate(zip(records,stores,commits)):
         _guard(isinstance(record,dict) and isinstance(pre,dict) and isinstance(commit,dict)
-            and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=165+index,
-                logical_serial=165+index,job_logical_serial=index+1,job_serial=2,command=3,width=2,pc=REQUEST_PC,
-                address=0x5000008A+4*index,slot=index,queue_producer=168,queue_consumer=165+index).items())
+            and all(type(record.get(k)) is int and record[k]==v for k,v in dict(sequence=base+1+index,
+                logical_serial=base+1+index,job_logical_serial=index+1,job_serial=2,command=3,width=2,pc=REQUEST_PC,
+                address=0x5000008A+4*index,slot=index,queue_producer=end,queue_consumer=base+1+index).items())
             and record.get('state')=='pending; DSP execution unsupported'
             and record.get('native_job',{}).get('address')==0x44590
             and record.get('native_job',{}).get('predecessor_history_sha256')==digest(parents)
-            and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==824+5*index
-            and record.get('bpi_prefix_proof',{}).get('data_writes')==829+5*index
+            and record.get('bpi_prefix_proof',{}).get('previous_data_writes')==bpi_anchor+5*index
+            and record.get('bpi_prefix_proof',{}).get('data_writes')==bpi_anchor+5*(index+1)
             and pre.get('pc')==REQUEST_PC and pre.get('frame_sp')==record.get('frame_sp')
             and pre.get('native_frame_sha256')==record.get('native_frame_sha256')
             and pre.get('predecessor_history_sha256')==digest(parents) and pre.get('request_sha256')==digest(record)
@@ -459,7 +487,7 @@ def validated_output_batch(state,*,original_request_history_sha256,last_original
             and record.get('accepted_device_tick')==pre['device_tick'],
             'following request order, actual store/frame/BPI or native next-PC commit changed')
         last_tick=commit['device_tick']
-    return 168,last_tick
+    return end,last_tick
 
 
 # Definition-time reference used only to qualify a private read-only fast path.

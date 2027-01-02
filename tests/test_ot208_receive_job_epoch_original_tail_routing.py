@@ -4,8 +4,10 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import struct
 
 import pytest
+from unicorn import UC_HOOK_CODE
 
 from ot208.dsp_runtime_request_epoch import DSPRuntimeRequestEpoch
 from ot208.machine import OT208Machine
@@ -89,6 +91,7 @@ def synthetic_owner():
     # Explicit synthetic dispatch fixture: no firmware input or acceptance claim.
     owner = object.__new__(DSPRuntimeRequestEpoch)
     owner._normal_restart = False
+    owner.global_output_base = 164
     owner._input_enabled = True
     owner._requests = [object()]
     owner._input_timing = owner._input_marker = None
@@ -118,3 +121,54 @@ def test_synthetic_routing_only_after_own_first9_keeps_own_strict_handler(
     monkeypatch.setattr('ot208.receive_job_epoch_deferred.read_deferred_input', own)
     assert owner.read_override(address, 2, pc=pc, sp=0x40005C38) == 'synthetic-dispatch-sentinel'
     assert len(calls) == 1 and calls[0][0] is owner
+
+
+def test_cold_168_drain_keeps_old_and_replacement_commands_separate(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    state = os.environ.get('OT208_PERSISTED_JOB2_168_STATE')
+    if not firmware or not state:
+        pytest.skip('external unlocked firmware and the native pre-handoff 168 state required')
+    path = Path(state)
+    settings = json.loads((path.parent / 'pre-handoff' / 'diagnostic.json').read_text())['settings']
+    profile = OT208Profile(**settings)
+    machine = savestates.load_state(OT208Machine(firmware, profile), path)
+    original = machine.dsp_runtime_request
+    replacement = machine.dsp_runtime_request_epoch
+    inputs = machine.virtual_receive_job_underflow
+    assert machine.cpu.reg(15) == 0x080EE04E
+    assert machine.native_receive_job_cancellation.snapshot()['effective_target'] == 168
+    assert struct.unpack('<2I', machine.diagnostic_memory_read(0xBB620, 8)) == (168, 165)
+    assert len(original._requests) == 164
+    assert not replacement._requests
+
+    def before_first_input(uc, pc, width, user):
+        if inputs._serial == 169 and len(replacement._commits) == 4:
+            machine.pending = ('stop', 'before_first_replacement_input')
+            uc.emu_stop()
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, before_first_input, begin=0x081835CE, end=0x081835CE)
+    try:
+        assert machine.run(1600, quantum=512) == 'before_first_replacement_input'
+    finally:
+        machine.uc.hook_del(hook)
+
+    assert [(row['logical_serial'], row['native_job']['address']) for row in original._requests[-4:]] == [
+        (serial, 0x444CC) for serial in range(165, 169)]
+    assert [(row['logical_serial'], row['native_job']['address']) for row in replacement._requests] == [
+        (serial, 0x44590) for serial in range(169, 173)]
+    assert (inputs._words, replacement._input_words) == (492, 0)
+    assert inputs.snapshot()['native_job_state']['global_output_consumer'] == 172
+
+    saved = tmp_path / 'before-first-replacement-input.ppst'
+    savestates.save_state(machine, saved)
+    restored = savestates.load_state(OT208Machine(firmware, profile), saved)
+    assert compare(machine, restored)['equal']
+
+    owner = restored.dsp_runtime_request_epoch
+    with pytest.raises(Trap, match='width'):
+        owner.read_override(0x500000B0, 1, pc=0x081835CE, sp=restored.cpu.reg(13))
+    assert owner._input_words == 0
+    assert restored.run(1, quantum=1) == 'budget_exhausted'
+    assert restored.virtual_receive_job_underflow._words == 492
+    assert owner._input_words == 1
+    assert owner._input_latest['native_command_sha256'] == owner._commits[0]['request_sha256']

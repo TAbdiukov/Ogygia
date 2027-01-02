@@ -31,16 +31,50 @@ It checks its own saved IRQ frame against the already published first-pass
 receipt. Both callbacks use the existing deliberately virtual words within
 their original budgets. Physical RF and DSP outcomes remain unknown.
 
-That storage replay later stopped on the U16 store of `3` to `5000008A` at
-`080EE04E`, at CPU/device `51484778/100590446`. The cancellation targeted 168
-old requests. The replacement command owner has evidence for the 164-request
-handoff and reports the 168-request case as unsupported.
+The MMI/IDLE regression uses `OT208_PERSISTED_MMI_RECEIVE_STATE` and
+`OT208_UNLOCKED_FIRMWARE`. It verifies that mismatched inherited registers
+trap before the first word, then runs the original nine immediate reads and
+three deferred reads before saving and restoring.
 
-The targeted suite passed 68 checks. Three cases were skipped for missing
-locked-image or historical receive inputs. The MMI/IDLE regression uses
-`OT208_PERSISTED_MMI_RECEIVE_STATE` and `OT208_UNLOCKED_FIRMWARE`, verifies
-that mismatched inherited registers trap before the first word, and runs the
-original nine immediate and three deferred reads before saving and restoring.
+### Handoff with 168 original requests
+
+**Native observations.** The cold replay previously stopped on the U16
+store of `3` to `5000008A` at `080EE04E`, at CPU/device
+`51484778/100590446`. The committed cancellation truncated job `444CC`
+to 168. The MCU ring was `168/165` even though `44590` was already active.
+The replacement descriptor still reported zero issued requests. At
+`172/169`, the same instruction consumed the first command for `44590`,
+which had then issued four. The native pending/result producer and consumer
+cursors were `172/163` and `167/163`, with old and new pointers occupying
+distinct parts of the same pending FIFO.
+
+**Ownership.** Requests 165–168 remain with `444CC`. Requests 169–172
+start the replacement at relative ordinals 1–4. The original result slot
+for request 168 remains with its original reader while the replacement
+stores and commits those four commands. Each later replacement batch is
+checked against the live descriptor, pending/result cursors, and native
+BPI stores, including the extra store at the 548-request credit boundary.
+The first replacement command at this handoff has only its five parameter
+stores.
+
+**Virtual input.** The selected no-SIM compatibility policy supplies the
+last original triplet from its original budget of 492 words. Replacement
+words have their own budget and require their native command commit, result
+slot, caller, width and timing. The first queued native playback callback
+can coexist with this read and uses the existing initial-enqueue proof.
+These inputs do not model physical RF, DSP, or audio completion.
+
+The 168-request regression uses `OT208_PERSISTED_JOB2_168_STATE` and
+`OT208_UNLOCKED_FIRMWARE`. Keep the capture's `pre-handoff.ppst` beside
+its `pre-handoff/diagnostic.json` for the matching profile. It checks the
+four old and four new command owners, the final original triplet, the
+saved-state round trip, and the first replacement U16 input.
+
+The read-only cold replay reached the native no-SIM Home checkpoint at
+`0801C642` and CPU/device `85080882/146575985`. It recorded zero key
+events and zero durable storage commits, with 168 original and 1,116
+replacement command captures. The Home frame's RGB SHA-256 was
+`4188858d22623173ca179fa881f74e332329f65b675a63db37d843bec8191c08`.
 
 ## Standby scan after normal completion
 

@@ -1,13 +1,13 @@
-"""Native scan rollover after an ordinary completed scan.
+"""Validate a new native receive scan's command and result stream.
 
-The absolute command cursors remain those written by the firmware. They are
-independent of the new descriptor's zero-based result and filter indices.
+Absolute cursors remain those written by the firmware. The descriptor uses
+relative indices, including when the final cancelled result is still queued.
 """
 import struct
 
 from phoneemu.errors import Trap
 from .dsp_runtime_request import BPI_CREDIT_GAP, JOB, JOB_CALLBACKS, JOB_TARGET, JOB_WINDOWS, JOB_WRAP
-from .native_receive_job_cancellation import digest
+from .native_receive_job_cancellation import digest, validated_cancellation
 
 QUEUE = 0x45850
 OUTPUT_RING = 0xBB620
@@ -86,7 +86,7 @@ def observe_rollover(owner):
 
 
 def anchor_tick(record):
-    return record.get('last_input_tick', record.get('original_final_input_tick'))
+    return record.get('last_input_tick', record.get('original_final_input_tick', record.get('original_input_prefix_tick')))
 
 
 def anchor_bpi(record):
@@ -115,6 +115,32 @@ def validate_ancestry(owner):
         'active refresh lost its actual terminal predecessor or new descriptor')
 
 
+def validate_cancelled_ancestry(owner):
+    base = owner._output_base()
+    parents = owner._parents
+    original, cancel, inputs = owner._original_requests(), owner._cancel(), owner._original_receive()
+    records = original['requests']
+    pre = validated_cancellation(cancel, records)
+    start = 3*(base-5)
+    spent = inputs['issued_test_words']
+    latest = inputs['latest_input']
+    require(not owner._normal_restart and type(owner.global_output_base) is int
+        and type(owner.job_serial) is int and owner.job_serial == 2 and owner.job_address == 0x44590
+        and pre is not None and pre['source_request_count'] == base-4 and pre['effective_target'] == base
+        and original['request_count'] == original['pending_request_count'] == len(records) == base
+        and parents['job_serial'] == 2 and parents['job_address'] == 0x44590
+        and parents['native_cancellation_sha256'] == digest(cancel)
+        and parents['original_request_history_sha256'] == digest(records)
+        and parents['last_original_request_sha256'] == digest(records[-1])
+        and parents['original_global_output_end'] == parents['source_old_next_logical_serial'] == base
+        and parents['source_old_input_words'] == start
+        and parents['original_bpi_data_writes'] == records[-1]['bpi_prefix_proof']['data_writes'] == 4+5*base
+        and start <= spent <= start+3 and (not owner._input_words or spent == start+3)
+        and pre['device_tick'] <= anchor_tick(parents) <= latest['device_tick'] <= owner._clock()
+        and (spent != start or parents['original_receive_history_sha256'] == digest(inputs)),
+        'saved replacement lost its actual cancelled command and input prefixes')
+
+
 def job(owner, serial, producer):
     """Match the real descriptor, contiguous job FIFO and output ring."""
     base, address = owner._output_base(), owner._job_address()
@@ -126,14 +152,18 @@ def job(owner, serial, producer):
     header = words(owner, address, 11)
     issued, consumed, limit, issue_index, consume_index = header[5:10]
     queue = words(owner, QUEUE, 25)
+    pending = queue[6] - base
     result = queue[23] - base
+    cancelled = owner._extended_cancelled_tail()
     require(header[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET) and header[10] & 0xFF == 0
-        and 0 <= consumed <= result <= serial - base < issued <= JOB_TARGET
+        and (-1 if cancelled else 0) <= pending <= result <= serial - base < issued <= JOB_TARGET
+        and consumed == max(0, pending)
         and limit in range(JOB_WRAP, JOB_TARGET + 1, JOB_WRAP) and issued <= limit
         and (issue_index, consume_index) == (issued % JOB_WRAP, consumed % JOB_WRAP)
-        and 1 <= issued - consumed <= 16 and result - consumed <= 4
+        and 1 <= issued - pending <= 16 and result - pending <= 4
         and queue[:5] == (0, 0, 0, 0, 0 if issued == JOB_TARGET else address)
-        and producer == queue[5] == base + issued and queue[6] == queue[24] == base + consumed
+        and producer == queue[5] == base + issued and queue[6] == queue[24]
+        and (pending >= 0 or queue[7+(base-1)%16] == JOB)
         and all(queue[7 + (base + i) % 16] == address for i in range(consumed, issued)),
         'the descriptor and absolute native pending/result counters changed')
     if not owner._requests:
@@ -156,12 +186,16 @@ def bpi_prefix(owner, bpi, data, serial, native_job):
         'the next command requires its own exclusive BPI stores')
     gap = actual - previous - 5
     relative = serial - owner._output_base()
-    require(gap == int(relative % JOB_WRAP == 0), 'unexpected native BPI store between refresh commands')
+    require(gap == credit_gap(owner, relative), 'unexpected native BPI store between refresh commands')
     prefix = [dict(address=a, width=w, value=v) for a, w, v in BPI_CREDIT_GAP] if gap else []
     owner._bpi_recent_suffix(bpi, prefix + stores)
     return dict(logical_serial=serial+1, previous_data_writes=previous, data_writes=actual,
         receive_prefix_data_writes=5, intervening_data_writes=gap,
         native_job_sha256=digest(native_job), prefix_sha256=digest(stores))
+
+
+def credit_gap(owner, index):
+    return int(index % JOB_WRAP == 0 and (index != 0 or not owner._extended_cancelled_tail()))
 
 
 def read(owner, address, width, *, pc, sp, r2=None):
@@ -175,8 +209,15 @@ def read(owner, address, width, *, pc, sp, r2=None):
     if pc not in (*IMMEDIATE_PCS, *DEFERRED_PCS) or address not in RESULT_ADDRESSES:
         return None
 
-    serial, stage = owner._input_serial, owner._input_stage
+    cancelled = owner._extended_cancelled_tail()
     base, job_address = owner._output_base(), owner._job_address()
+    queue = words(owner, QUEUE, 25)
+    if cancelled and queue[23] < base:
+        # The final original triplet still owns its native result slot.
+        require(queue[23] == base-1 and owner._input_words == 0,
+            'the cancelled result slot regressed or overlapped replacement input')
+        return None
+    serial, stage = owner._input_serial, owner._input_stage
     index = serial - 1
     slot = index % 4
     immediate = slot < 3
@@ -237,18 +278,18 @@ def read(owner, address, width, *, pc, sp, r2=None):
         require(owner._ordinary(0xBB61C, 4) == struct.pack('<Hh', channel, gain),
             'native deferred channel/gain changed')
 
-    queue = words(owner, QUEUE, 25)
     issued, consumed = queue[5]-base, queue[6]-base
     result = queue[23]-base
     header = words(owner, job_address, 11)
     require(header[:5] == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET)
-        and header[5:7] == (issued, consumed) and queue[24] == queue[6]
-        and 0 <= consumed <= result == index < serial <= ready <= issued <= JOB_TARGET
+        and header[5:7] == (issued, max(0, consumed)) and queue[24] == queue[6]
+        and (-1 if cancelled else 0) <= consumed <= result == index < serial <= ready <= issued <= JOB_TARGET
+        and (consumed >= 0 or queue[7+(base-1)%16] == JOB)
         and issued-consumed <= 16 and result-consumed < 4
         and queue[7 + (base + index)%16] == job_address
         and words(owner, OUTPUT_RING, 2) == (base+issued, base+ready),
         'native result queue lost the next new-job result slot')
-    if index:
+    if index or cancelled:
         require(owner._ordinary(0x458B4 + 6*((base+index-1)%4), 6) == struct.pack('<3H', 0, 0, 2),
             'the preceding native converter did not publish its underflow')
 
@@ -310,9 +351,13 @@ def read(owner, address, width, *, pc, sp, r2=None):
             require(prior[receive_menu_audio.STOP_KEY] == runtime_stop,
                 'the current menu OFF changed during its receive overlap')
     if (active, flags) == (2, 2):
+        from .receive_job_epoch_audio import WORDS as INITIAL_PLAY, capture_pending
+
         source = owner._audio_stop(current=True)
         if source is not None:
             pending_start = receive_menu_audio.pending_play(owner, source)
+        elif cancelled and words(owner, receive_menu_audio.QUEUE, 6) == INITIAL_PLAY:
+            pending_start = digest(capture_pending(owner, True))
         elif words(owner, receive_menu_audio.QUEUE, 4) == receive_menu_audio.THIRD_PENDING_PLAY:
             pending_start = receive_menu_audio.pending_third_play(view, prior)
         else:
@@ -401,15 +446,19 @@ def validate(owner):
     from .dsp_runtime_request import COMMAND_SLOTS, REQUEST_PC
     from .dsp_runtime_request_epoch import COMMIT_PC
 
-    validate_ancestry(owner)
+    if owner._extended_cancelled_tail():
+        validate_cancelled_ancestry(owner)
+    else:
+        validate_ancestry(owner)
     base, address = owner._output_base(), owner._job_address()
     count, committed = len(owner._requests), len(owner._commits)
     require(owner.enabled is True and owner._invalid is None and type(owner._normal_restart) is bool
-        and 1 <= count <= JOB_TARGET and 0 <= committed <= count <= committed+1
+        and 1 <= count <= owner._request_limit()-base and 0 <= committed <= count <= committed+1
         and count == len(owner._pre_stores)
         and owner._pending_commit == (committed if committed < count else None)
         and all(type(n) is int for n in (owner._input_words, owner._input_serial, owner._input_stage))
         and 0 <= owner._input_words <= 3*committed
+        and (owner._normal_restart or owner._input_enabled or not owner._input_words)
         and owner._input_words == 3*(owner._input_serial-1) + owner._input_stage
         and 0 <= owner._input_stage < 3,
         'saved refresh does not match its original scan, command commits or word budget')
@@ -434,7 +483,7 @@ def validate(owner):
             and prefix['logical_serial'] == absolute and prefix['native_job_sha256'] == digest(job)
             and prefix['previous_data_writes'] == bpi
             and prefix['data_writes'] == bpi + 5 + prefix['intervening_data_writes']
-            and prefix['intervening_data_writes'] == int(index % JOB_WRAP == 0)
+            and prefix['intervening_data_writes'] == credit_gap(owner, index)
             and pre['request_sha256'] == digest(record) and pre['predecessor_history_sha256'] == digest(owner._parents),
             'saved refresh command lost its unique native slot or pre-store receipt')
         bpi, previous = prefix['data_writes'], tick
