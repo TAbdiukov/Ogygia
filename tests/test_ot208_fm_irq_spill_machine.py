@@ -109,6 +109,34 @@ def test_complete_archive_preserves_cpu_memory_both_taint_owners_and_callbacks(s
     assert clone.fm_irq_spill.snapshot() == m.fm_irq_spill.snapshot()
 
 
+def test_persisted_sim_irq_preserves_partly_extracted_gpio_and_carry(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    checkpoint = os.environ.get('OT208_FM_IRQ_LATE_PRE_READ_STATE')
+    if not firmware or not checkpoint:
+        pytest.skip('external firmware and persisted SIM pre-sample-2233 checkpoint required')
+    path = Path(checkpoint)
+    diagnostic = json.loads((path.parent/'cold-verified'/'diagnostic.json').read_bytes())
+    profile = OT208Profile(**diagnostic['settings'])
+    machine = load_state(OT208Machine(firmware, profile), path)
+    assert (machine.cpu.reg(15), machine.virtual_fm_no_ack._completed) == (0x080E35FC, 2232)
+    run_to(machine, 0x080E3610, 'native_irq_fm2233_complete', lambda: machine.virtual_fm_no_ack._completed == 2233)
+
+    spill = machine.fm_irq_spill.snapshot()
+    assert spill['completed'] and spill['captured_source']['extraction_step'] == 3
+    assert spill['nested_diagnostics'][0]['source']['command_serial'] == 85
+    assert machine.cpu.reg(0) == 1 and machine.cpu.cpsr == 0x33
+    assert machine.fm_irq_spill._unknown == {IRQ_WORD: 2, 0x29324: 2, 0x29323: 0x20, 0x40005C9F: 0x20}
+    for address in machine.fm_irq_spill._unknown:
+        with pytest.raises(Trap, match='functional/DMA'):
+            machine.read(address, 1)
+    assert any(event.get('saved_cpsr_known_mask') == 0xDFFFFFFF and event.get('saved_cpsr') == 0x33
+        for event in machine.task_evidence.recent)
+    saved = tmp_path/'native-sim-fm-2233-complete.ppst'
+    save_state(machine, saved)
+    clone = load_state(OT208Machine(firmware, profile), saved)
+    assert compare(machine, clone)['equal']
+
+
 def test_irq_active_state_is_rejected_without_an_archive(source, tmp_path):
     m = phone(source)
     run_to(m, 0x40000D98, 'native_irq_spill_only')

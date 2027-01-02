@@ -186,13 +186,17 @@ class NativeTaskEvidence:
             tcb = event['tcb']
             if tcb and not errors:
                 saved_sp = tcb['saved_sp']
+                flags = None
                 if saved_sp & 3:
                     header, error = None, 'unaligned_saved_sp'
                 elif not (tcb['stack_base'] <= saved_sp
                           and saved_sp + 8 <= tcb['stack_base'] + tcb['stack_size']):
                     header, error = None, 'outside_task_stack'
                 else:
-                    header, error = self._read(saved_sp, 8, writable=True)
+                    spill = getattr(self.machine, 'fm_irq_spill', None)
+                    if spill is not None:
+                        flags = spill.diagnostic_saved_flags(saved_sp+4)
+                    header, error = self._read(saved_sp, 4 if flags is not None else 8, writable=True)
                 if error == 'outside_task_stack':
                     event['errors'].append('saved_frame_outside_task_stack')
                 elif error:
@@ -206,9 +210,8 @@ class NativeTaskEvidence:
                               and saved_sp + size <= tcb['stack_base'] + tcb['stack_size']):
                         event['errors'].append('saved_frame_outside_task_stack')
                     else:
-                        # Dispatch evidence consumes only the known frame kind,
-                        # CPSR and return PC. Saved general registers may retain
-                        # opaque peripheral lanes; they are not observer inputs.
+                        # General registers are outside dispatch evidence. A
+                        # saved CPSR can carry explicitly unknown flag lanes.
                         error = self._memory_error(saved_sp, size, writable=True)
                         resume, read_error = (self._read(saved_sp + size - 4, 4, writable=True)
                                               if error is None else (None, error))
@@ -216,8 +219,11 @@ class NativeTaskEvidence:
                         if error:
                             event['errors'].append('saved_frame:' + error)
                         else:
-                            event.update(frame_kind=kind, saved_cpsr=self._word(header, 4),
-                                         resume_pc=self._word(resume, 0))
+                            event.update(frame_kind=kind, resume_pc=self._word(resume, 0))
+                            if flags is None:
+                                event['saved_cpsr'] = self._word(header, 4)
+                            else:
+                                event['saved_cpsr'], event['saved_cpsr_known_mask'] = flags
                 if not event['errors']:
                     self.counts['confirmed_dispatches'] += 1
         else:

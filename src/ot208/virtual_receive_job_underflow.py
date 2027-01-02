@@ -367,18 +367,18 @@ class VirtualReceiveJobUnderflowInputs:
             superseded=marker['superseded_unconsumed_requests'])
 
     def _audio_marker_history_proof(self, marker, epoch, batch, slot, active_audio, omitted_marker,
-                                    terminal_audio=False):
+                                    empty_audio=False):
         """Account for one proved omitted callback, without altering marker counts."""
         previous = self._triplet
         history = previous.get('audio_marker_history') if isinstance(previous, dict) else None
         required = batch + (slot == 3)
-        if history is None and marker['issued_test_inputs'] >= required and not terminal_audio:
+        if history is None and marker['issued_test_inputs'] >= required and not empty_audio:
             return None  # Every old context retains its unchanged marker floor.
         _guard(active_audio and not omitted_marker,
                'only the established MCU audio context can account for its single marker omission')
         observation = self._marker_observation(marker)
-        _guard(not terminal_audio or isinstance(history, dict),
-               'terminal empty audio scheduling requires the actual retained marker-consumption history')
+        _guard(not empty_audio or isinstance(history, dict),
+               'empty audio scheduling requires the actual retained marker-consumption history')
         if history is None:
             # A held owner has no invented historical counter/token cache. Bind
             # its *current* observation to the actual exported completed
@@ -427,9 +427,23 @@ class VirtualReceiveJobUnderflowInputs:
         if epoch == prior_epoch:
             _guard(all(observation[key] == history[key] for key in observation),
                    'one callback epoch changed its actual marker count/request/consumption history')
+        elif slot == 0 and previous.get('empty_boundary'):
+            boundary = self._serial - 1
+            frames = epoch[0] - prior_epoch[0]
+            _guard(self._stage == 0 and boundary in range(JOB_WRAP, JOB_TARGET, JOB_WRAP)
+                   and self._latest['logical_serial'] == boundary and self._latest['stage'] == 2
+                   and self._last_job == dict(issued=boundary, consumed=boundary - 1,
+                                             issue_limit=boundary, result_producer=boundary - 1)
+                   and frames > 0 and epoch[2] == prior_epoch[2] + 1
+                   and observation['marker_count'] == history['marker_count'] == batch - 1
+                   and observation['request_serial'] == history['request_serial'] + frames
+                   and observation['superseded'] == history['superseded'] + frames
+                   and observation['accepted_barrier'] == history['accepted_barrier']
+                   and observation['owner_write_count'] > history['owner_write_count'],
+                   'the first batch after empty credit requires the actual unconsumed marker replacements')
         else:
             timing_advance = (epoch == (prior_epoch[0] + 1, prior_epoch[1] + 1, prior_epoch[2])
-                if terminal_audio else epoch[0] > prior_epoch[0] and epoch[2] > prior_epoch[2])
+                if empty_audio else epoch[0] > prior_epoch[0] and epoch[2] > prior_epoch[2])
             _guard(self._stage == 0 and timing_advance
                    and observation['marker_count'] == history['marker_count'] + 1
                    and observation['request_serial'] == history['request_serial'] + 1
@@ -504,9 +518,9 @@ class VirtualReceiveJobUnderflowInputs:
                and type(marker.get('consumed_observed_requests')) is int
                and marker['issued_test_inputs'] == marker.get('consumed_observed_requests'),
                'the actual guarded frame-marker consumer history must precede this native callback')
-        terminal_audio = empty_boundary and active_audio and self._serial == JOB_TARGET
+        empty_audio = empty_boundary and active_audio
         history = self._audio_marker_history_proof(marker, epoch, batch, slot, active_audio, omitted_marker,
-            terminal_audio)
+            empty_audio)
         return tick, epoch, history
 
     def _audio_active_proof(self):
@@ -623,25 +637,24 @@ class VirtualReceiveJobUnderflowInputs:
             self._audio_stopped_proof()
         coexisting_audio_request = not empty_boundary and flags == struct.pack('<HHII', 2, 2, 5000, 256)
         pending_audio_off = not empty_boundary and flags == struct.pack('<HHII', 2, 0x1002, 5000, 256)
-        terminal_audio = (empty_boundary and self._serial == JOB_TARGET
-                          and flags == struct.pack('<HHII', 0, 0x1000, 5000, 256))
-        active_audio = terminal_audio or pending_audio_off or (not empty_boundary and flags == struct.pack('<HHII', 0, 0x1002, 5000, 256))
+        empty_audio = empty_boundary and flags == struct.pack('<HHII', 0, 0x1000, 5000, 256)
+        active_audio = empty_audio or pending_audio_off or (not empty_boundary and flags == struct.pack('<HHII', 0, 0x1002, 5000, 256))
         if active_audio:
             self._audio_active_proof()
-        if terminal_audio:
-            _guard(slot == 3 and count == JOB_TARGET
-                   and self._words == 3 * (JOB_TARGET - 5) + self._stage
+        if empty_audio:
+            _guard(slot == 3 and count == self._serial
+                   and self._words == 3 * (self._serial - 5) + self._stage
                    and self._triplet is not None
                    and self._triplet.get('coexisting_active_audio_state') is True
                    and self._triplet.get('audio_marker_omitted') is False
                    and isinstance(self._triplet.get('audio_marker_history'), dict),
-                   'the last three approved words require the actual complete audio-state job prefix')
+                   'the empty credit interval requires its actual active audio history')
             if not self._stage:
                 _guard(self._triplet.get('empty_boundary') is False and self._latest is not None
                        and all(type(self._latest.get(key)) is int and self._latest[key] == value
-                           for key, value in dict(logical_serial=JOB_TARGET - 1, slot=2, stage=2).items())
+                           for key, value in dict(logical_serial=self._serial - 1, slot=2, stage=2).items())
                        and self._latest.get('coexisting_mcu_audio_state10') is True,
-                       'terminal empty audio scheduling lost its actual preceding immediate result')
+                   'empty audio scheduling lost its actual preceding immediate result')
         if coexisting_audio_request:
             if self._ordinary(0x45BAC, 24) != struct.pack('<6I', 0, 0, 1, 0, 0x08184AF9, 0x00020040):
                 self._audio_followup_pending_proof()
@@ -659,7 +672,7 @@ class VirtualReceiveJobUnderflowInputs:
         _guard(self._ordinary(0xBB5FC, 4) == bytes(range(4))
                and self._ordinary(0xBB5F2, 1) == (b'\x00' if empty_boundary else b'\x04')
                and flags == struct.pack('<HHII', 2 if coexisting_audio_request or pending_audio_off else 0,
-                                        0x1000 if terminal_audio else 0 if empty_boundary else 0x1002 if active_audio else 2,
+                                        0x1000 if empty_audio else 0 if empty_boundary else 0x1002 if active_audio else 2,
                                         5000, 256)
                and self._ordinary(0xB9F20, 8) == struct.pack('<2I', 0x0819A761, 0x080EF275)
                and self._words_at(0xB9F3C, 1)[0] == 0x080EE571,

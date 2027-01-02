@@ -2713,10 +2713,10 @@ class OT208Machine(CoreMachine):
                 enabled=True)
             # The active opaque hook covers all IRQ writes. These narrow hooks
             # retain spill authority after the foreground extractor has retired.
-            for word in (0x4000541C, 0x29304):
-                self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_fm_irq_read, begin=word-63, end=word+3)
-                self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_fm_irq_persistent_write, begin=word-63, end=word+3)
-                self.uc.hook_add(UC_HOOK_CODE, self.observe_fm_irq_fetch, begin=word-3, end=word+3)
+            for first, last in self.fm_irq_spill.guarded_word_ranges:
+                self.uc.hook_add(UC_HOOK_MEM_READ, self.observe_fm_irq_read, begin=first-63, end=last+3)
+                self.uc.hook_add(UC_HOOK_MEM_WRITE, self.observe_fm_irq_persistent_write, begin=first-63, end=last+3)
+                self.uc.hook_add(UC_HOOK_CODE, self.observe_fm_irq_fetch, begin=first-3, end=last+3)
             self.trace('boot', 'virtual_fm_no_ack_policy', classification='EMULATOR POLICY',
                 scope='guarded native FM address probes use virtual non-acknowledgment; physical tuner UNKNOWN')
             self.trace('boot', 'virtual_fm_id_no_ack_policy', classification='EMULATOR POLICY',

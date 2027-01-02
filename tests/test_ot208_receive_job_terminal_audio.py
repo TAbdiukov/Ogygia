@@ -1,4 +1,4 @@
-"""Only the approved job's final deferred triplet survives empty audio scheduling."""
+"""Empty audio scheduling preserves the approved job and marker ownership."""
 import copy
 import hashlib
 import json
@@ -11,7 +11,7 @@ import pytest
 from ot208 import virtual_receive_job_underflow as virtual
 from phoneemu.errors import Trap
 from tests.test_ot208_virtual_receive_job_underflow import base_context, context, prepare, issue
-from tests.test_ot208_virtual_receive_job_audio_state import active_context
+from tests.test_ot208_virtual_receive_job_audio_state import active_context, audio_active
 from tests.test_ot208_receive_job_audio_marker_history import normal_context, marker
 from tests.test_ot208_virtual_receive_job_underflow_empty_boundary import restore_captured_policy
 
@@ -19,7 +19,13 @@ from tests.test_ot208_virtual_receive_job_underflow_empty_boundary import restor
 def prepare_terminal(c, stage):
     # Synthetic component fixture for guards. The separate external regression
     # below restores the actual final2740 RAM and host history unchanged.
-    prepare(c, virtual.JOB_TARGET, stage, captured_count=virtual.JOB_TARGET)
+    serial = c['empty_audio_serial']
+    batch = serial // 4
+    prepare(c, serial, stage, captured_count=serial)
+    struct.pack_into('<2I', c['low'], virtual.JOB + 0x1C, serial, 0)
+    struct.pack_into('<I', c['low'], virtual.JOB + 0x14, serial)
+    struct.pack_into('<I', c['low'], 0x45864, serial)
+    struct.pack_into('<I', c['low'], 0xBB620, serial)
     c['low'][0xBB5F2] = 0
     struct.pack_into('<HHII', c['low'], 0xBB544, 0, 0x1000, 5000, 256)
     struct.pack_into('<6I', c['low'], 0x45BAC, 0x10, 0, 1, 1, 0x08184AF9, 0x20040)
@@ -31,33 +37,36 @@ def prepare_terminal(c, stage):
     struct.pack_into('<2I', c['low'], 0xB9E44 + 8 * (consumer % 16), 0, 0)
     events = c['timing']['timed_events']
     events['enabled'] = 0x3006
-    events['dsp_interrupt_request'].update(enabled=False, event_counts=dict(asserted=686, withdrawn=686))
-    marker(c, count=685, serial=690, owner=1100, barrier=1000, superseded=4)
+    events['dsp_interrupt_request'].update(enabled=False,
+        event_counts=dict(asserted=batch + 1, withdrawn=batch + 1))
+    marker(c, count=batch, serial=batch + 5, owner=1100, barrier=1000, superseded=4)
 
 
 @pytest.fixture
-def terminal(normal_context):
+def terminal(normal_context, request):
     c = normal_context
+    serial = c['empty_audio_serial'] = getattr(request, 'param', virtual.JOB_TARGET)
+    batch = serial // 4
     assert issue(c) == 0  # Actual component guard creates its synthetic marker anchor.
     history = copy.deepcopy(c['policy']._triplet['audio_marker_history'])
     for destination, source, size in virtual.EMPTY_COPIES:
         c['sram'][destination - 0x40000000:destination - 0x40000000 + size] = c['image'][source - 0x08000000:source - 0x08000000 + size]
     prepare_terminal(c, 0)
     frame = c['clock']['now'] // 160000
-    previous = (frame - 1, frame, 686)
-    history.update(last_epoch=list(previous), marker_count=684, request_serial=689,
+    previous = (frame - 1, frame, batch + 1)
+    history.update(last_epoch=list(previous), marker_count=batch - 1, request_serial=batch + 4,
         owner_write_count=1000, accepted_barrier=900, superseded=4)
     policy = c['policy']
-    policy._serial, policy._stage, policy._words = 2740, 0, 8205
-    policy._batch = dict(number=685, channels=struct.unpack_from('<4H', c['low'], 0xBB5F4),
+    policy._serial, policy._stage, policy._words = serial, 0, 3 * (serial - 5)
+    policy._batch = dict(number=batch, channels=struct.unpack_from('<4H', c['low'], 0xBB5F4),
         gains=struct.unpack_from('<4h', c['low'], 0xBB600), epoch=previous)
     policy._triplet.update(first_sp=0x40005C1C, epoch=previous, empty_boundary=False,
         coexisting_audio_request=False, coexisting_active_audio_state=True,
         audio_marker_omitted=False, audio_marker_history=history)
     policy._last_tick = c['clock']['now'] - 159296
-    policy._latest.update(logical_serial=2739, slot=2, stage=2, batch=685, value=0,
+    policy._latest.update(logical_serial=serial - 1, slot=2, stage=2, batch=batch, value=0,
         device_tick=policy._last_tick, coexisting_mcu_audio_state10=True)
-    policy._last_job = dict(issued=2740, consumed=2735, issue_limit=2740, result_producer=2738)
+    policy._last_job = dict(issued=serial, consumed=serial - 5, issue_limit=serial, result_producer=serial - 2)
     return c
 
 
@@ -80,14 +89,58 @@ def test_terminal_empty_audio_supplies_only_last_three_previously_approved_words
     with pytest.raises(Trap, match='limit is exhausted'): issue(c)
 
 
-@pytest.mark.parametrize('failure', ['source_nonempty', 'not_terminal', 'not_full_prefix', 'previous_not_active',
+@pytest.mark.parametrize('terminal', [1096], indirect=True)
+@pytest.mark.parametrize('failure', [None, 'unexpected_consumption', 'missing_replacement', 'reset_barrier', 'extra_withdrawal'])
+def test_audio_batch_after_empty_credit_tracks_only_observed_marker_replacements(terminal, failure):
+    c = terminal
+    for stage in range(3):
+        prepare_terminal(c, stage)
+        assert issue(c) == 0
+    empty = c['policy'].snapshot()
+    assert empty['next_logical_serial'] == 1097
+    assert empty['latest_input']['empty_scheduling_boundary']
+    proof = empty['audio_marker_accounting']
+    for stage in range(3):
+        prepare(c, 1097, stage, pause_frames=4)
+        audio_active(c, omitted=False)
+        c['low'][0xBB5F2] = 4
+        struct.pack_into('<H', c['low'], 0xBB57C, 0x3007)
+        struct.pack_into('<I', c['low'], virtual.JOB + 0x18, 1096)
+        struct.pack_into('<I', c['low'], virtual.JOB + 0x24, 0)
+        struct.pack_into('<I', c['low'], 0x45868, 1096)
+        struct.pack_into('<I', c['low'], 0x458B0, 1096)
+        withdrawals = proof['last_epoch'][2] + 1 + (failure == 'extra_withdrawal')
+        events = c['timing']['timed_events']
+        events['enabled'] = 0x3007
+        events['dsp_interrupt_request'].update(enabled=True,
+            event_counts=dict(asserted=withdrawals, withdrawn=withdrawals))
+        replacements = 4 - (failure == 'missing_replacement')
+        consumed = failure == 'unexpected_consumption'
+        marker(c, count=proof['marker_count'] + consumed,
+            serial=proof['request_serial'] + replacements, owner=1200,
+            barrier=proof['accepted_barrier'] + (failure == 'reset_barrier'),
+            superseded=proof['superseded'] + replacements - consumed)
+        if failure:
+            with pytest.raises(Trap, match='actual unconsumed marker replacements'):
+                issue(c)
+            assert c['policy'].snapshot() == empty
+            return
+        assert issue(c) == 0
+    resumed = c['policy'].snapshot()
+    assert resumed['next_logical_serial'] == 1098
+    assert resumed['audio_marker_accounting']['marker_count'] == proof['marker_count']
+    assert resumed['audio_marker_accounting']['anchor'] == proof['anchor']
+    assert c['requests']['pending_request_count'] == 1100
+
+
+@pytest.mark.parametrize('failure', ['source_nonempty', 'wrong_serial', 'not_full_prefix', 'previous_not_active',
     'previous_omitted', 'previous_not_immediate', 'missing_marker_history', 'wrong_flags', 'wrong_audio_state',
     'wrong_packet', 'extra_callback', 'not_null', 'enabled_request', 'new_withdrawal', 'stale_marker',
     'stale_token', 'stale_barrier', 'extra_superseded', 'copied_reset', 'copied_disable'])
 def test_terminal_context_keeps_source_job_audio_fifo_timing_and_consumption_guards_exact(terminal, failure):
     c = terminal
     if failure == 'source_nonempty': struct.pack_into('<I', c['low'], 0xBB620, 2741)
-    elif failure == 'not_terminal': c['policy']._serial = 2192
+    elif failure == 'wrong_serial': c['policy']._serial = 2192
     elif failure == 'not_full_prefix': c['policy']._words -= 3
     elif failure == 'previous_not_active': c['policy']._triplet['coexisting_active_audio_state'] = False
     elif failure == 'previous_omitted': c['policy']._triplet['audio_marker_omitted'] = True

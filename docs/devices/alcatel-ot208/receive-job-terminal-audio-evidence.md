@@ -83,25 +83,44 @@ anchor is preserved. No marker value is supplied or count rebased here.
 ## Narrow implementation
 
 The additional active-audio case is accepted only when the existing empty
-proof passes, serial/count/issued/credit equal the single job target2740,
-slot is3 and flags are exactly0/1000/5000/256. It requires the actual complete
-8205-word prefix plus the current stage, the preceding2739 active immediate
-result, retained marker-consumption proof, original saved channel/gain and
+proof passes, serial/count/issued/credit agree at an exhausted interval of
+the identified job, slot is3 and flags are exactly0/1000/5000/256. It requires
+the complete word prefix through the current stage, the preceding active
+immediate result, retained marker-consumption proof, original saved channel/gain and
 exact consumed audio packet with the real AFE/VBI output owners still pending.
-Earlier plateaus gain no new audio1000 case; existing non-audio empty support
-is unchanged. Other audio flag pairs remain diagnostic.
 
 The normal marker-history branch still requires a fresh DSP timing request
-and withdrawal. Only this exact terminal empty case permits frame+1 and
-validation+1 with the same withdrawal count. Every actual marker count,
-fresh pending request, barrier and supersession check remains. The terminal
-triplet is not labelled an omitted-marker transition.
+and withdrawal. The empty case permits frame+1 and validation+1 with the
+same withdrawal count. Every actual marker count, fresh pending request,
+barrier and supersession check remains. The historical audio-start omission
+and the deliberately empty scheduling interval have different FIFO shapes.
 
 The final three words bring this provider to8208 words/2736 triplets and
 next logical serial2741. Any further result in this job is rejected. Initial
 finite providers, the identified job limit, all captured command records and
 pending DSP ownership remain unchanged. No hardware status, sample, interrupt,
 acknowledgement or later job is supplied.
+
+## Earlier credit interval during persisted SIM startup
+
+The with-SIM replay reached the empty deferred read at `0818365E`,
+CPU85630902/device138668595, with native issued/consumed/credit
+1096/1095/1096 and source producer/consumer1096/1096. The same ordinary
+audio flags and NULL-only tail were present. The native timing epoch changed
+from865/866/275 to866/867/275. Marker count273 advanced to274 and eligible
+request682 advanced to683, with408
+supersessions unchanged. The firmware consumed and published result1096
+then raised its own credit to1644.
+
+The first immediate callback after the credit gap was `081835CE`,
+CPU85647362/device139308649, with source producer/consumer1104/1100 and
+consumed1096. The first new timing request had withdrawn (epoch870/871/276).
+The frame-marker producer replaced request683 with687 across the four elapsed
+frames. Supersessions advanced408 to412 and the owner write count advanced
+20606 to20714. The accepted barrier20585 and the actual marker input count274
+both stayed fixed during the gap. The callback can resume only from the
+completed empty result and this observed replacement pattern. The existing
+frame-marker owner continues to account for every store and consumption.
 
 ## Native execution and validation
 

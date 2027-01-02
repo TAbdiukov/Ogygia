@@ -67,14 +67,30 @@ GET RESPONSE, and a full save-state round trip at the next activation.
 The read-only cold replay reached 84 completed local-card commands and
 saved an ordinary checkpoint before DIN3 sample 2233. The next native timer
 IRQ interrupted FM bit extraction at `080E360C`, before the last two shifts.
-The existing FM spill proof covers a different sample and extraction phase.
-This replay therefore establishes SIM startup progress through the reported
-trap and both ATRs. The SIM-present Idle screen remains unverified.
+That checkpoint established SIM startup through the logger and both ATRs.
+The [FM spill evidence](fm-irq-spill-evidence.md#persisted-sim-startup-at-sample-2233)
+and [receive-credit evidence](receive-job-terminal-audio-evidence.md#earlier-credit-interval-during-persisted-sim-startup)
+describe the next two boundaries reached by the same replay.
+
+The continuation from the checkpoint reached native SIM Idle at
+CPU91153381/device154749173 after 139 local-card commands and zero key
+events. The actual 128×128 frame displayed **Searching...** with Radio and
+Dir. The native UI held screen `2AF9`, exit `08020985` and softkey UP
+handlers `08193E25`/`0809EE21`. A fresh process restored the save and ran
+another 32,079,699 device ticks. It still held the same screen and handlers
+at CPU93482111/device186828872, after passing the receive credit boundaries
+at1644 and2192 with active startup audio. A second restore ran to its
+1200-quantum budget at CPU99711417/device266028224. The initial receive job
+had issued all2740 commands and consumed their native results, with both
+wrap cursors zero.
+Searching was still the native screen, and the run saved an ordinary state.
+The local card and receive test inputs are emulator policies. The screen
+and callbacks are firmware output.
 
 Validation: 33 focused component/native/Machine tests include both store-hook
 orders, independent unknown-lane variation, strict negative contexts, genuine
 normal-loader execution and a complete-state roundtrip. Old strict/no-ATR
-owners retain their separate behavior. SIM-present Home remains open.
+owners retain their separate behavior.
 
 ## Actual next-command epoch
 

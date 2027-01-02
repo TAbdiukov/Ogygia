@@ -99,10 +99,39 @@ separate source/completion receipt remains required in saved state.
 ## Guarded CPU-only model
 
 `FMIRQSpillRestore` is intrinsically disabled. It supplies no read value,
-interrupt, timing, completion, callback or guest-memory write. It covers only
-sample770/extraction phase0, the exact native IRQ prefix, original context copy,
+interrupt, timing, completion, callback or guest-memory write. The first case
+covers sample770/extraction phase0, the exact native IRQ prefix, original context copy,
 and original LDM exception return. The existing FM policy retains ownership of
 its selected bit and checks the resumed extraction at the same foreground PC.
+
+### Persisted SIM startup at sample 2233
+
+**Native observations.** After 84 local-card commands, the timer IRQ
+interrupts sample 2233 at `080E360C`. The native shift at `080E360A` has
+already reduced the unknown DIN3 lanes to bit 1 of R0 and carry in CPSR.
+R0 is saved at `4000541C` and `29324`. The scheduler saves CPSR at
+`29320`, and the IRQ service also saves its carried copy in R4 at
+`40005C9C`. Native command 85 runs its existing SIM logger while MMI is
+suspended. The CPU reloads CPSR through the original SPSR path, resumes at
+`080E360C`, and completes both remaining shifts.
+
+**Isolated differential.** With the task's ordinary execution inputs held
+fixed, varying the two remaining unknown bits independently changes only
+the four saved words and their associated native loads. The instruction
+path and final registers/flags at `080E3610` agree in all four executions.
+
+**Confinement.** The runtime keeps mask `02` in each saved R0 low byte and
+mask `20` in each saved CPSR high byte. It observes the real service
+spill and reload and the original SPSR restore sequence. The task trace
+publishes only the known CPSR lanes. Functional reads and instruction fetch
+still check each saved byte until an actual store overwrites it. The
+existing FM owner owns the input throughout.
+
+The installed regression uses `OT208_FM_IRQ_LATE_PRE_READ_STATE` and
+`OT208_UNLOCKED_FIRMWARE`. Keep its `cold-verified.ppst` beside
+`cold-verified/diagnostic.json`. It follows the native interrupt and SIM
+logger to the FM gate, checks the diagnostic CPSR mask, and preserves all
+opaque bytes through a save-state round trip.
 
 Only the proven native source loads may read tainted words. Functional model
 or DMA reads and instruction fetches always remain diagnostic. The two byte
