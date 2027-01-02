@@ -255,7 +255,8 @@ def inspect_guest_sounds(raw, lower_bank):
         if not struct.unpack_from('<H', record, 26)[0]:
             continue
         if sound_folder or name.startswith(b'/UD/SOUND/D/') or name == b'/UD/INBOX':
-            rows.extend(volume.files(name.decode('utf-8')))
+            directory = name.decode('utf-8')
+            rows.extend(dict(row, directory=directory) for row in volume.files(directory))
     return rows
 
 

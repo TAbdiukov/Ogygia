@@ -14,9 +14,11 @@ from .vox_resources import VoxResources, _frames
 
 def guest_tracks(firmware, volume):
     raw = firmware.read_bytes()
-    resources = {row.source: row for row in MelodyResources(raw).resources}
-    resources.update((row.source, row) for row in VoxResources(raw).resources)
-    return (Track(row.filename, row.data, row.source) for row in resources.values())
+    for row in MelodyResources(raw).resources:
+        yield Track(row.filename, row.data, row.source, group='Ringtones')
+    for row in VoxResources(raw).resources:
+        if row.game_slot is not None:
+            yield Track(row.filename, row.data, row.source, group='Games')
 
 
 def playback_notice(track):

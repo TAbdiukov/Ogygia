@@ -28,10 +28,10 @@ def guest_tracks(firmware, volume):
                 or not 0 <= start < start + size <= len(raw)
                 or raw[start:start + 4] != b'MThd'):
             raise ValueError('The OT-208 ringtone directory differs from its ROM layout.')
-        yield Track(name[:-4].replace('_', ' ') + '.mid', raw[start:start + size])
+        yield Track(name[:-4].replace('_', ' ') + '.mid', raw[start:start + size], group='Ringtones')
     game = ASSET - 0x08000000 if unlocked else 0x268C18
     if raw[game:game + 4] == b'MThd':
-        yield Track('F1 Race.mid', raw[game:game + SIZE])
+        yield Track('F1 Race.mid', raw[game:game + SIZE], group='Games')
 
 
 def render_track(track, firmware):

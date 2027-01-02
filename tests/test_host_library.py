@@ -1,5 +1,6 @@
 """Host menu and Player coverage with SDL's dummy video and audio drivers."""
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -687,6 +688,43 @@ def test_player_notice_follows_selected_ot715_synthesis_format(sdl, monkeypatch,
         window.close()
 
 
+def test_player_browses_grouped_sounds_without_selecting_headings(sdl, monkeypatch, tmp_path):
+    source = FirmwareSource(tmp_path / 'phone.dat', 'alcatel-ot715', 'Alcatel OT-715', 2002)
+    alpha = Track('Alpha.seq', b'.SEQ', group='Ringtones')
+    zulu = Track('Zulu.vox', b'.VOX', group='Ringtones')
+    bonus = Track('Bonus.vox', b'.VOX', group='Games')
+    race = Track('Race.vox', b'.VOX', group='Games')
+    monkeypatch.setattr(player, 'discover_firmware', lambda *args, **kwargs: ([source], 0))
+    monkeypatch.setattr(player, 'read_device_preview', lambda *args: None)
+    monkeypatch.setattr(player, 'guest_tracks', lambda *args: (zulu, race, alpha, bonus))
+    window = player.Player(directory=tmp_path)
+    try:
+        wait_for(window, lambda: bool(window.guest))
+        window.screen = sdl.display.set_mode((365, 420), sdl.RESIZABLE)
+        labels = []
+        monkeypatch.setattr(window, 'paint_text',
+                            lambda label, x, *args, **kwargs: labels.append(label) if x >= 191 else None)
+
+        def visible_sounds():
+            labels.clear()
+            window.buttons.clear()
+            window.draw()
+            return labels[3:]
+
+        assert visible_sounds() == ['Ringtones', 'Alpha.seq', 'Zulu.vox', '1–2 of 4']
+        assert not any(rect.collidepoint((202, 225)) for rect, _ in window.buttons)
+        for track in (alpha, zulu, bonus):
+            window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_DOWN, mod=0))
+            assert window.track is track
+        assert visible_sounds() == ['Alpha.seq', 'Zulu.vox', 'Games', 'Bonus.vox', '1–3 of 4']
+        window.dispatch(sdl.event.Event(sdl.MOUSEWHEEL, y=-1))
+        assert visible_sounds() == ['Zulu.vox', 'Games', 'Bonus.vox', 'Race.vox', '2–4 of 4']
+        window.dispatch(sdl.event.Event(sdl.KEYDOWN, key=sdl.K_UP, mod=0))
+        assert window.track is zulu
+    finally:
+        window.close()
+
+
 def test_dashboard_decodes_previews_in_release_order_and_keeps_selection(sdl, monkeypatch, tmp_path):
     sources = [
         FirmwareSource(tmp_path / 'a.bin', 'alcatel-ot208', 'Alcatel OT-208', 2010, 'Unlocked'),
@@ -887,6 +925,18 @@ def test_guest_sound_can_be_rendered_and_opened_as_an_external_file(env, device,
     assert render_track(device, open_track(path, device), source) == rendered
 
 
+@pytest.mark.parametrize('env,device,groups', [
+    ('OT715_FIRMWARE', 'alcatel-ot715', {'Ringtones': 46, 'Games': 18}),
+    ('OT756_FIRMWARE', 'alcatel-ot756', {'Factory sounds': 21, 'Melodies': 34, 'Composer': 3}),
+    ('OT208_FIRMWARE', 'alcatel-ot208', {'Ringtones': 16, 'Games': 1}),
+    ('OT208_UNLOCKED_FIRMWARE', 'alcatel-ot208', {'Ringtones': 16, 'Games': 1}),
+])
+def test_guest_sounds_follow_firmware_groups(env, device, groups):
+    if env not in os.environ:
+        pytest.skip(f'Set {env} to the external firmware source')
+    tracks = guest_tracks(device, Path(os.environ[env]))
+    assert Counter(track.group for track in tracks) == groups
+
 
 def test_ot756_player_reads_a_changed_committed_guest_filename():
     from struct import unpack_from
@@ -922,4 +972,5 @@ def test_ot756_player_reads_a_changed_committed_guest_filename():
     tracks = guest_tracks('alcatel-ot756', firmware, bytes(selected))
     track = next(item for item in tracks if item.name == new_name.decode())
     assert track.data == files[index]['payload']
+    assert track.group == 'Melodies'
     assert render_track('alcatel-ot756', track, firmware).duration > 0

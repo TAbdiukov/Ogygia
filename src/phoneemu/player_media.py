@@ -24,6 +24,7 @@ class Track:
     data: bytes
     file_id: int | None = None
     path: Path | None = None
+    group: str | None = None
 
 
 @dataclass(frozen=True)

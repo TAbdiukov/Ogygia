@@ -164,6 +164,12 @@ preview colors. Palette changes in the Player apply only to that Player window.
 | OT-756 | MIDI, PCM WAV, supported SEQ and IAL | Original sound catalogue and supported files in the current committed sound folders and Inbox when opened from an active phone |
 | OT-208 | MIDI | Factory ringtones and F1 Race music from locked and unlocked ROMs |
 
+The guest list groups sounds by the device's banks or folders. OT-715 uses
+its A3 ringtone catalogue and A6 Games bank. OT-208 separates the ringtone
+table from F1 Race. OT-756 uses its factory bank and native folders, including
+Melodies, Composer and any populated sound folders or Inbox in the committed
+snapshot. W5200 lists its SMAF resources together.
+
 The decoders use Ogygia's existing host sound models. Synthesized voices,
 nominal IAL tuning and some SMAF timing are approximations. WAV export uses
 the complete decoded mono PCM at its rendered sample rate. Guest file
