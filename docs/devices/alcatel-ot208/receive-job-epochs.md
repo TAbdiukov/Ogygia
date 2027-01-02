@@ -76,6 +76,31 @@ events and zero durable storage commits, with 168 original and 1,116
 replacement command captures. The Home frame's RGB SHA-256 was
 `4188858d22623173ca179fa881f74e332329f65b675a63db37d843bec8191c08`.
 
+### No-SIM standby after the replacement scan
+
+**Native observations.** The next no-SIM standby report stopped at the same
+Thumb command store, `080EE04E`, at CPU/device `104075186/906669332`.
+Descriptor `44590` had issued and consumed all 2,740 replacement requests.
+Its final global request was 2908, and the pending and result consumers had
+both reached 2908. Descriptor `44654` then issued four new requests, with
+absolute output producer/consumer `2912/2909`. The native idle-mode byte
+was 1, and the first command's five BPI parameter stores followed the same
+extra BPI credit store seen at a normal rollover.
+
+**Ownership and virtual input.** The completed replacement scan retains the
+first batch receipts that the final cancelled triplet used. A new scan owns
+global request 2909 onward and starts its descriptor-relative cursor at 1.
+The same selected virtual underflow policy applies only after the new
+commands and native result readers validate. Restoring the new scan also
+checks its completed predecessor and the original cancellation receipts.
+
+The headless boot from read-only NVRAM captured the instruction immediately
+before the reported trap. Its low RAM was byte-identical to the windowed
+crash dump. The regression uses `OT208_NO_SIM_RECEIVE_ROLLOVER_STATE` and
+`OT208_UNLOCKED_FIRMWARE`. Keep its `pre-third.ppst` beside
+`pre-third/diagnostic.json` for the matching profile. The check runs the new
+command and input batches and saves and restores the active scan.
+
 ## Standby scan after normal completion
 
 **CONFIRMED.** TEST SIM standby reaches `080EE04E` again after the original

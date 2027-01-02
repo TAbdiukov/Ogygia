@@ -44,23 +44,27 @@ def source(owner):
 
 
 def observe_rollover(owner):
-    if owner._normal_restart and len(owner._requests) < JOB_TARGET:
+    cancelled = owner._extended_cancelled_tail()
+    previous_scan = owner._normal_restart or cancelled
+    if previous_scan and len(owner._requests) != JOB_TARGET:
         return
-    base = owner._output_base() + JOB_TARGET if owner._normal_restart else JOB_TARGET
+    base = owner._output_base() + JOB_TARGET if previous_scan else JOB_TARGET
     if words(owner, OUTPUT_RING, 2) != (base+4, base+1):
         return
 
-    previous_address = owner._job_address() if owner._normal_restart else JOB
+    previous_address = owner._job_address() if previous_scan else JOB
     address, timer = words(owner, 0x6AE5C, 2)
     require(0 < address <= 0x100000-44 and not address & 3 and address != previous_address
         and timer == 0x1583D0 and words(owner, QUEUE+16, 1) == (address,)
         and words(owner, previous_address, 11) == (*JOB_CALLBACKS, JOB_WRAP, JOB_TARGET,
             JOB_TARGET, JOB_TARGET, JOB_TARGET, 0, 0, 0),
         'the new descriptor does not follow a normally consumed native job')
-    if owner._normal_restart:
+    if previous_scan:
         require(len(owner._requests) == len(owner._commits) == JOB_TARGET
+            and (not cancelled or owner._input_enabled)
             and owner._input_words == 3*JOB_TARGET and owner._input_serial == JOB_TARGET+1
             and owner._input_stage == 0
+            and owner._requests[-1]['native_job']['scheduling_retired'] is True
             and owner._input_latest['native_command_sha256'] == owner._commits[-1]['request_sha256'],
             'the previous refresh still has unspent native inputs or outstanding commits')
         summary = dict(address=previous_address, target=JOB_TARGET, absolute_end=base,
@@ -70,7 +74,14 @@ def observe_rollover(owner):
             final_input_sha256=digest(owner._input_latest),
             command_history_sha256=digest((owner._requests, owner._pre_stores, owner._commits)),
             predecessor_sha256=digest(owner._parents))
-        owner._scan_history.append(summary)
+        if cancelled:
+            handoff = owner.initial_output_snapshot()
+            summary['cancelled_handoff_sha256'] = digest(handoff)
+            # Keep the four original receipts with the retired scan. Only the
+            # digest follows the active request and its per-command trace.
+            owner._scan_history.append(dict(summary, cancelled_handoff=handoff))
+        else:
+            owner._scan_history.append(summary)
         owner._parents = summary
         owner._requests.clear()
         owner._pre_stores.clear()
@@ -94,38 +105,54 @@ def anchor_bpi(record):
 
 
 def validate_ancestry(owner):
-    parent = source(owner)
+    from .dsp_runtime_request_epoch import CANCELLED_TAIL_END, validated_output_batch
+
     require(type(owner._scan_history) is list, 'saved refresh history is invalid')
+    cancelled = owner.global_output_base == CANCELLED_TAIL_END
+    if cancelled:
+        require(bool(owner._scan_history), 'saved refresh is missing its completed replacement scan')
+        first = owner._scan_history[0]['cancelled_handoff']
+        parent = first['predecessor_history']
+        validate_cancelled_ancestry(owner, parent, complete=True)
+        validated_output_batch(first, original_request_history_sha256=parent['original_request_history_sha256'],
+            last_original_request_sha256=parent['last_original_request_sha256'], cancellation_snapshot=owner._cancel())
+    else:
+        parent = source(owner)
     for number, item in enumerate(owner._scan_history, 2):
+        following_cancellation = cancelled and number == 2
+        end = (CANCELLED_TAIL_END + (number-1)*JOB_TARGET) if cancelled else number*JOB_TARGET
         require(type(item) is dict and item.get('predecessor_sha256') == digest(parent)
-            and item.get('target') == JOB_TARGET and item.get('absolute_end') == number*JOB_TARGET
+            and item.get('target') == JOB_TARGET and item.get('absolute_end') == end
             and item.get('input_words') == 3*JOB_TARGET
+            and ('cancelled_handoff' in item) is following_cancellation
+            and (not following_cancellation or item.get('address') == owner.job_address
+                and item.get('cancelled_handoff_sha256') == digest(first))
             and type(item.get('address')) is int and 0 < item['address'] <= 0x100000-44 and not item['address'] & 3
             and type(item.get('last_input_tick')) is int
             and anchor_tick(parent) < item['last_input_tick'] <= owner._clock()
             and type(item.get('last_bpi_data_writes')) is int
-            and item['last_bpi_data_writes'] - anchor_bpi(parent) == 5*JOB_TARGET + JOB_TARGET//JOB_WRAP
+            and item['last_bpi_data_writes'] - anchor_bpi(parent) == 5*JOB_TARGET + JOB_TARGET//JOB_WRAP - int(following_cancellation)
             and all(type(item.get(k)) is str and len(item[k]) == 64 and all(x in '0123456789abcdef' for x in item[k])
                 for k in ('command_history_sha256', 'final_request_sha256', 'final_input_sha256')),
             'saved refresh predecessor lost its completed command or input extent')
         parent = item
+        if following_cancellation:
+            parent = {key: value for key, value in item.items() if key != 'cancelled_handoff'}
     address = owner._job_address()
     require(owner._parents == parent and type(address) is int and 0 < address <= 0x100000-44 and not address & 3
         and address != parent.get('address', JOB),
         'active refresh lost its actual terminal predecessor or new descriptor')
 
 
-def validate_cancelled_ancestry(owner):
-    base = owner._output_base()
-    parents = owner._parents
+def validate_cancelled_ancestry(owner, parents, *, complete):
+    base = owner.global_output_base
     original, cancel, inputs = owner._original_requests(), owner._cancel(), owner._original_receive()
     records = original['requests']
     pre = validated_cancellation(cancel, records)
     start = 3*(base-5)
     spent = inputs['issued_test_words']
     latest = inputs['latest_input']
-    require(not owner._normal_restart and type(owner.global_output_base) is int
-        and type(owner.job_serial) is int and owner.job_serial == 2 and owner.job_address == 0x44590
+    require(type(base) is int and type(owner.job_serial) is int and owner.job_serial == 2 and owner.job_address == 0x44590
         and pre is not None and pre['source_request_count'] == base-4 and pre['effective_target'] == base
         and original['request_count'] == original['pending_request_count'] == len(records) == base
         and parents['job_serial'] == 2 and parents['job_address'] == 0x44590
@@ -135,7 +162,7 @@ def validate_cancelled_ancestry(owner):
         and parents['original_global_output_end'] == parents['source_old_next_logical_serial'] == base
         and parents['source_old_input_words'] == start
         and parents['original_bpi_data_writes'] == records[-1]['bpi_prefix_proof']['data_writes'] == 4+5*base
-        and start <= spent <= start+3 and (not owner._input_words or spent == start+3)
+        and start <= spent <= start+3 and (not (owner._input_words or complete) or spent == start+3)
         and pre['device_tick'] <= anchor_tick(parents) <= latest['device_tick'] <= owner._clock()
         and (spent != start or parents['original_receive_history_sha256'] == digest(inputs)),
         'saved replacement lost its actual cancelled command and input prefixes')
@@ -167,8 +194,12 @@ def job(owner, serial, producer):
         and all(queue[7 + (base + i) % 16] == address for i in range(consumed, issued)),
         'the descriptor and absolute native pending/result counters changed')
     if not owner._requests:
+        mode = owner._ordinary(0x6ACBC, 1)
+        idle_mode = (mode == b'\x01' and owner._scan_history
+            and 'cancelled_handoff_sha256' in owner._scan_history[0]
+            and words(owner, 0xBB544, 3) == (0x10000000, 5000, 0))
         require((issued, consumed, result, limit) == (4, 0, 0, JOB_WRAP)
-            and owner._ordinary(0x6ACBC, 1) == b'\0',
+            and (mode == b'\0' or idle_mode),
             'the actual normal terminal handoff is absent')
     return dict(address=address, job_serial=owner._job_serial(), issued=issued, consumed=consumed,
         issue_limit=limit, issue_index=issue_index, consume_index=consume_index, pending_job_producer=queue[5],
@@ -447,7 +478,7 @@ def validate(owner):
     from .dsp_runtime_request_epoch import COMMIT_PC
 
     if owner._extended_cancelled_tail():
-        validate_cancelled_ancestry(owner)
+        validate_cancelled_ancestry(owner, owner._parents, complete=False)
     else:
         validate_ancestry(owner)
     base, address = owner._output_base(), owner._job_address()

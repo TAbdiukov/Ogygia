@@ -61,7 +61,12 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         self._input_first_tick=self._input_last_tick=self._native_end=None
 
     def _output_base(self):
-        return JOB_TARGET * (len(self._scan_history)+1) if self._normal_restart else self.global_output_base
+        if not self._normal_restart:
+            return self.global_output_base
+        completed = len(self._scan_history)
+        if self.global_output_base == CANCELLED_TAIL_END:
+            return self.global_output_base + JOB_TARGET * completed
+        return JOB_TARGET * (completed+1)
 
     def _job_address(self):
         return self._scan_address if self._scan_address is not None else self.job_address
@@ -73,7 +78,7 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
         return self._output_base() + (JOB_TARGET if self._normal_restart else self._output_limit)
 
     def _extended_cancelled_tail(self):
-        return self.global_output_base == CANCELLED_TAIL_END
+        return not self._normal_restart and self.global_output_base == CANCELLED_TAIL_END
 
     def _context(self,address,sp,**unused):
         return super()._context(address,sp,logical_offset=self._output_base())
@@ -193,12 +198,11 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
                 _guard((producer, consumer) == (CANCELLED_TAIL_END+4, CANCELLED_TAIL_END+1),
                     'the first replacement command must follow the full cancelled output prefix')
                 self.global_output_base = CANCELLED_TAIL_END
-        before=len(self._requests)
         try:
             _guard(self._invalid is None and self._pending_commit is None, 'invalidated output or missing previous next-PC commit')
-            if self._normal_restart or not self._requests:
+            if not self._requests or len(self._requests) == JOB_TARGET:
                 receive_scan_restart.observe_rollover(self)
-                before = len(self._requests)
+            before = len(self._requests)
             accepted=super().write_override(address,width,value,pc=pc,sp=sp)
             tick=self._clock()
             _guard(accepted is True and len(self._requests)==before+1 and type(tick) is int and tick>=0,
@@ -419,6 +423,8 @@ class DSPRuntimeRequestEpoch(DSPRuntimeRequestCapture):
 
     def initial_output_snapshot(self):
         """The genuine first four receipts stay independent of later epochs."""
+        if self._normal_restart and self.global_output_base == CANCELLED_TAIL_END:
+            return deepcopy(self._scan_history[0]['cancelled_handoff'])
         count,committed=min(4,len(self._requests)),min(4,len(self._commits))
         complete=count==committed==4
         return dict(enabled=self.enabled,firmware_sha256=UNLOCKED_IMAGE_SHA256,

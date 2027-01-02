@@ -3,6 +3,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import struct
 
 import pytest
 from unicorn import UC_HOOK_CODE
@@ -173,3 +174,41 @@ def test_next_refresh_reuses_protocol_with_new_native_descriptor(tmp_path):
     savestates.save_state(machine, path)
     restored = savestates.load_state(OT208Machine(firmware, profile), path)
     assert restored.dsp_runtime_request_epoch.snapshot() == restart
+
+
+def test_no_sim_rollover_after_completed_168_handoff(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    state = os.environ.get('OT208_NO_SIM_RECEIVE_ROLLOVER_STATE')
+    if not firmware or not state:
+        pytest.skip('external unlocked image and native no-SIM idle rollover checkpoint required')
+    path = Path(state)
+    diagnostic = json.loads((path.parent / 'pre-third' / 'diagnostic.json').read_bytes())
+    profile = OT208Profile(**diagnostic['settings'])
+    machine = savestates.load_state(OT208Machine(firmware, profile), path)
+    owner = machine.dsp_runtime_request_epoch
+    original_input = machine.virtual_receive_job_underflow.snapshot()
+    cancelled_handoff = owner.initial_output_snapshot()
+    completed = owner._commits[-1]['request_sha256']
+    assert machine.cpu.reg(15) == 0x080EE04E
+    assert struct.unpack('<2I', machine.diagnostic_memory_read(0xBB620, 8)) == (2912, 2909)
+    assert (owner._output_base(), len(owner._commits), owner._input_words) == (168, 2740, 8220)
+
+    assert machine.run(1, quantum=1) == 'budget_exhausted'
+    assert machine.cpu.reg(15) == COMMIT_PC
+    assert len(owner._requests) == 1 and not owner._commits
+    first = owner._requests[0]
+    assert (first['logical_serial'], first['job_logical_serial'], first['native_job']['address']) == (2909, 1, 0x44654)
+    assert first['bpi_prefix_proof']['intervening_data_writes'] == 1
+    summary, = owner._scan_history
+    assert summary['final_request_sha256'] == completed and summary['input_words'] == 8220
+    assert owner.initial_output_snapshot() == cancelled_handoff
+
+    advance_refresh(machine, 1600000, quantum=4096)
+    assert owner._input_words > 12
+    assert machine.virtual_receive_job_underflow.snapshot() == original_input
+    assert machine.native_key_event_count == 0
+    saved = tmp_path / 'no-sim-after-rollover.ppst'
+    savestates.save_state(machine, saved)
+    restored = savestates.load_state(OT208Machine(firmware, profile), saved)
+    assert restored.dsp_runtime_request_epoch.snapshot() == owner.snapshot()
+    assert restored.dsp_runtime_request_epoch.initial_output_snapshot() == cancelled_handoff
