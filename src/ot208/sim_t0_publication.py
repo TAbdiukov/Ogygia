@@ -9,7 +9,7 @@ from hashlib import sha256
 import json
 
 from .completed_sim_dma_fence import _image
-from .sim_dma_quiescence import publication_engine_source
+from .sim_dma_quiescence import publication_engine_source, select_send_serial
 from .variant import UNLOCKED_IMAGE_SHA256
 
 
@@ -65,7 +65,7 @@ def _source_valid(source, serial, deadline):
 def publication_receipt_valid(row):
     """Closed, typed saved-row shape; eligibility still requires a live join."""
     return (type(row) is dict and set(row) == _ROW_KEYS and row.get('tag') == TAG
-        and _int(row.get('ordinal'), 1) and _int(row.get('command_serial'), 3, LIMIT)
+        and _int(row.get('ordinal'), 1) and select_send_serial(row.get('command_serial'))
         and _int(row.get('deadline'), 1) and _int(row.get('publication_tick'), row['deadline'])
         and _int(row.get('instruction_clock'), 1) and row.get('response_payload_hex') == ''
         and type(row.get('response_status')) is list and len(row['response_status']) == 2
@@ -134,7 +134,7 @@ class NativeSIMT0PublicationReceipt:
                     self._last_observation[key] = observation[key]
             serial, deadline, tick = (observation[k] for k in ('command_serial', 'deadline', 'publication_tick'))
             cpu = self._instruction()
-            _need(_int(serial, 3, LIMIT) and _int(deadline, 1) and _int(tick, deadline)
+            _need(select_send_serial(serial) and _int(deadline, 1) and _int(tick, deadline)
                 and _int(cpu, 1) and self._clock() == tick and type(self._clock()) is int,
                 'publication must use its actual due deadline and current typed clocks')
             _need(not self._records or (serial > self._records[-1]['command_serial']
@@ -159,7 +159,9 @@ class NativeSIMT0PublicationReceipt:
             _need(type(registers.get(hex(IRQEN))) is int and registers[hex(IRQEN)] & T0END,
                 'native controller did not enable its existing T0END notification')
             registers.update({hex(SW1): observation['status'][0], hex(SW2): observation['status'][1], hex(P3): 0})
-            token = before['dma_request']['later_requests'][-1]
+            token = before['dma_request']
+            if serial != 1:
+                token = token['later_requests'][-1]
             self._pending = dict(event_sha256=_hash(observation), expected_registers=registers,
                 planned_backend_sha256=_hash(planned), row=dict(tag=TAG, ordinal=self._observed,
                     command_serial=serial, deadline=deadline, publication_tick=tick, instruction_clock=cpu,

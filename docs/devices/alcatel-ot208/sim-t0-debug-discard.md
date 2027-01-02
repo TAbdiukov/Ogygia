@@ -44,6 +44,33 @@ External evidence is under `runs/test-sim-cold-20261103-224812/`:
   Its source manifest reports no changes during this continuation. No DMA
   start or APDU result has occurred at this boundary.
 
+## First SELECT with persisted storage
+
+**Native observations.** A headless cold boot with read-only saved storage
+reached `081A9482` immediately before the reported U16 access. Its low RAM
+matched the windowed crash dump byte for byte. With SP `245D4`, the word
+at SP+`74` was `40003E05`. The caller at `081A26E4` allocates that word
+as part of its local area and leaves it untouched before calling the T=0
+routine. The saved returns are still `081A2715` at SP+`54` and
+`080F67C3` at SP+`9C`.
+
+**Guard and virtual input.** The logger now checks the registered SIM task,
+the live native caller code and the saved receive-length argument through the
+same frame validator used for later commands. The existing two opaque U16
+representatives and the five unknown stack halfwords retain their original
+scope. The regression loads the real cold checkpoint using
+`OT208_PERSISTED_SIM_FIRST_SELECT_STATE` and `OT208_UNLOCKED_FIRMWARE`.
+Keep the capture's `pre-read.ppst` beside `pre-read/diagnostic.json`.
+It checks both logger reads, the 26 native stores, the first SELECT and
+GET RESPONSE, and a full save-state round trip at the next activation.
+
+The read-only cold replay reached 84 completed local-card commands and
+saved an ordinary checkpoint before DIN3 sample 2233. The next native timer
+IRQ interrupted FM bit extraction at `080E360C`, before the last two shifts.
+The existing FM spill proof covers a different sample and extraction phase.
+This replay therefore establishes SIM startup progress through the reported
+trap and both ATRs. The SIM-present Idle screen remains unverified.
+
 Validation: 33 focused component/native/Machine tests include both store-hook
 orders, independent unknown-lane variation, strict negative contexts, genuine
 normal-loader execution and a complete-state roundtrip. Old strict/no-ATR

@@ -7,7 +7,7 @@ unknown low halfwords until genuine later CPU stores overwrite them.
 from copy import deepcopy
 
 from .opaque_sim_diagnostics import OpaqueSIMDiagnostics, _guard, _matches, _same, _signature
-from .opaque_sim_status import SIM_STACK, SIM_STACK_SIZE, SIM_ENTRY
+from .opaque_sim_status import SIM_STACK, SIM_STACK_SIZE
 from .provisioning import UNLOCKED_SHA256
 from .sim_dma import captured_sim_frame, live_dma_snapshot, native_sim_frame
 from .virtual_sim_card import live_card_snapshot
@@ -34,7 +34,7 @@ PATH = tuple(int(value, 16) for value in '''
 '''.split())
 WINDOWS = ((0x081A9350, 0x1C0), (0x081CA308, 0x80), (0x08127C88, 0x14),
            (0x081D4344, 0x20), (0x0812812C, 0x120), (0x081A26D0, 0x48),
-           (0x081133F0, 0x40), (0x080F6780, 0x48))
+           (0x080F6780, 0x48))
 
 
 def _trace_epoch(row):
@@ -167,11 +167,15 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
             pointer,receive=setup['header_address'],setup['receive_length']
             header_length=5 if receive else 5+length
             _guard(sp==captured_sim_frame(setup),'logger does not use its actual earlier native setup frame')
-            if epoch>=4:
-                _guard(setup.get('native_frame')==native_sim_frame(self._ordinary,self._image,sp,receive!=0,command),
-                       'later logger lost its actual registered-task/immediate-caller proof')
         else:
             pointer,receive,header_length=(0x2468C,22,5) if epoch else (0x24768,0,7)
+        callers = native_sim_frame(self._ordinary, self._image, sp, receive != 0, command)
+        if epoch >= 4:
+            _guard(setup.get('native_frame') == callers,
+                   'later logger lost its actual registered-task/immediate-caller proof')
+        else:
+            _guard(callers['outer_return'] == (0x080F6835 if receive else 0x080F67C3),
+                   'original native APDU caller changed')
         ins=command if receive else command|0x100
         entry = tuple(self._regs(n) for n in range(15))
         # The pinned logger path never accesses IP. Preserve the actual caller
@@ -181,18 +185,11 @@ class OpaqueSIMT0Diagnostics(OpaqueSIMDiagnostics):
                     0x081CA385, 0x42EEC, pointer,receive, 0, 0, 0, SIM_STACK, 0x2485C, ip, sp, 0x081CA385)
         _guard(_same(entry, expected) and type(self._regs(15)) is int
             and self._regs(15) == STATUS_PC, 'first SELECT native registers changed')
-        task = self._ordinary(self._word(0x40006594), 0x60)
-        word = lambda n: int.from_bytes(task[n:n + 4], 'little')
-        _guard(word(0xC) == 0x5441534B and task[0x10:0x14] == b'SIM\0'
-            and word(0x24) == SIM_STACK and word(0x30) == SIM_STACK_SIZE and word(0x5C) == SIM_ENTRY
-            and all(self._word(sp + offset) == value for offset, value in (
+        _guard(all(self._word(sp + offset) == value for offset, value in (
                 (4,receive),(8,header_length),(0xC,receive),
-                (0x10,0xA0),(0x14,command),(0x18,length),(0x28,ins),
-                (0x54,0x081A2715),(0x9C,setup['native_frame']['outer_return']if epoch>=4
-                    else 0x080F6835 if receive else 0x080F67C3)))
+                (0x10,0xA0),(0x14,command),(0x18,length),(0x28,ins)))
             and self._ordinary(pointer,5) == bytes(proof['tx']),
-            'native SIM task, SELECT payload or saved callers changed')
-        if epoch<4:_guard(self._word(sp+0x74)==0x0811342B,'original fixed-depth outer caller changed')
+            'native SIM logger arguments or command header changed')
         if epoch < 2:
             _guard(self._ordinary(pointer,5 if epoch else 7) == bytes.fromhex(
                 'a0c0000016' if epoch else 'a0a40000027f20'),

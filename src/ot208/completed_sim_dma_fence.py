@@ -13,7 +13,7 @@ from .opaque_idle_emi_fence import (OpaqueIdleEMIFenceRead, FLASH_POLICIES,
     ADDRESS, READ_PC, CLOBBER_PC)
 from .sim_dma import live_dma_snapshot
 from .sim_dma_quiescence import (capture_status_read, completed_engine_source,
-    fence_proof, TAG, STATUS_ADDRESS, STATUS_PC)
+    fence_proof, select_send_serial, TAG, STATUS_ADDRESS, STATUS_PC)
 from .variant import UNLOCKED_IMAGE_SHA256
 from .virtual_sim_card import live_card_snapshot
 
@@ -53,7 +53,7 @@ def _receipt_valid(receipt):
     if type(source) is not dict or set(source) != keys:
         return False
     n = source.get('command_serial')
-    return (source.get('tag') == TAG and _int(n, 3, 512)
+    return (source.get('tag') == TAG and select_send_serial(n)
         and type(source.get('completed_payload_transfers')) is int and source['completed_payload_transfers'] == n
         and type(source.get('native_cleaned_transfers')) is int and source['native_cleaned_transfers'] == n-1
         and type(source.get('retained_start_word')) is int and source['retained_start_word'] == 0x8000

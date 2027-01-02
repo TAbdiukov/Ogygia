@@ -73,6 +73,30 @@ all DMA/card histories remain separate. Active DMA, an incomplete predecessor,
 lost cleanup, source mutation, a due card response or a changed native path
 remains diagnostic.
 
+## Persisted SIM startup
+
+**Native observations.** The first SELECT under saved storage reaches the
+same W32 status read at `40000E9A` and the H16 IDLE read at `40000ED0`.
+Only the first two-byte DMA send has completed at that point. The pending
+`9F16` publication subsequently wakes the same IDLE sleep on hardware line
+3, with the H16 recovery read at `40000F7E` 39 device ticks later.
+
+After GET RESPONSE, the two original transfers have both executed their
+native STOP/ACK. The firmware runs the same IDLE and recovery instructions
+while it powers the card down, requests a second reset, receives the second
+ATR, and waits for the next SELECT. These paths need their own evidence for
+the completed transfers, native power request, scheduled deadline and actual
+wake. The DMA ledger can still contain native boot reads and the original
+two starts when it records the first post-reset start.
+
+**Compatibility.** The existing status and publication observers can seal
+the first SELECT from its original request token. During the later power
+transition, the retired DMA owner retains the two cleaned transfers and the
+actual controller state from the accepted status read. It checks the
+scheduled event, current controller state and native wake before admitting
+the existing discard. Card results, ATR bytes and interrupts still come from
+the existing local TEST SIM model.
+
 ## Validation and current limit
 
 `tests/test_ot208_sim_dma_quiescence.py`:68 passed, zero skipped, with the

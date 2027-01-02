@@ -9,6 +9,9 @@ from .sim_dma import MAX_NATIVE_COMMANDS
 
 TAG = 'fully-retired-local-sim139-card-idle-v1'
 STATUS_TAG = 'fully-retired-local-sim-status-card-idle-v1'
+LEGACY_OFF_TAG = 'fully-retired-first-sim-get-response-before-deactivation-v1'
+LEGACY_RESET_TAG = 'fully-retired-first-sim-get-response-before-second-atr-v1'
+LEGACY_READY_TAG = 'fully-retired-first-sim-get-response-after-second-atr-v1'
 COMMANDS = 139
 STATUS_HEADER = 'a0f2000016'
 STATUS_ADDRESS, STATUS_PC, FENCE_PC = 0x80030000, 0x40000E9A, 0x40000ED0
@@ -30,6 +33,25 @@ def integer(value, low=0, high=0xFFFFFFFFFFFFFFFF):
 
 def digest(value):
     return sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
+
+
+def startup_card_identity(card, tag):
+    changing = {'powered', 'deactivations', 'pending_kind', 'next_deadline', 'irq_asserted'}
+    stable = {key: value for key, value in card.items() if key not in changing}
+    if tag == LEGACY_RESET_TAG:
+        # The original controller event updates the reset receipt and ATR lanes.
+        backend = stable.get('card')
+        request = stable.get('dma_request')
+        token = request.get('legacy_activation') if type(request) is dict else None
+        guard(type(backend) is dict and type(token) is dict and {'rx', 'atr_events'} <= set(stable),
+            'second ATR lost its actual reactivation and backend')
+        stable['card'] = {key: value for key, value in backend.items() if key not in {'resets', 'selected'}}
+        stable.pop('rx')
+        stable.pop('atr_events')
+        request = dict(request)
+        request['legacy_activation'] = {key: value for key, value in token.items() if key not in {'phase', 'atr_tick'}}
+        stable['dma_request'] = request
+    return digest(stable)
 
 
 def same(row, fields):
@@ -54,20 +76,27 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
     guard(integer(device_tick,1) and all(type(s) is dict for s in (dma,sim_dma,card)),
         'actual source metadata/clock must be available')
     n=sim_dma.get('accepted_starts')
-    guard(integer(n,COMMANDS,MAX_NATIVE_COMMANDS) and same(sim_dma,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
+    startup = integer(n, 2, 2)
+    reset = startup and card.get('pending_kind') == 'reset'
+    ready = startup and card.get('pending_kind') is None
+    transitioning = startup and not ready
+    guard((startup or integer(n,COMMANDS,MAX_NATIVE_COMMANDS)) and same(sim_dma,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
         sequence_pending=False,configured=True,captured_configuration_writes=3*n,
         accepted_starts=n,active_transfer=None,next_deadline=None)),
         'the startup and later actual status transfers must be finished with no engine work')
     guard(same(dma,dict(global_status_address=STATUS_ADDRESS,global_status_access_width=4,
-        accepted_dma_starts=n,known_quiet=False,global_status=None,global_status_reads=188,
-        quiet_stop_pending=False,quiet_stop_writes=4,quiet_ack_writes=4)),
+        accepted_dma_starts=n,known_quiet=False,global_status=None,
+        quiet_stop_pending=False,quiet_stop_writes=4,quiet_ack_writes=4))
+        and integer(dma.get('global_status_reads'), 1 if startup else 188, 0xFFFFFFFF if startup else 188),
         'the retired reset owner must retain its actual start/quiet history and uncertainty')
     rows,writes=sim_dma.get('completed_transfers'),sim_dma.get('captured_writes')
     guard(type(rows) is list and len(rows) == n and type(writes) is list and len(writes) == 3*n,
         'every payload and three native programming stores must remain present')
     last=rows[-1]
     count=176 if n==COMMANDS else 22
-    guard(same(last,dict(command_serial=n,transfer_kind='receive',control=0x40018,byte_count=count))
+    guard(same(last,dict(transfer_kind='receive',control=0x40018,byte_count=count))
+        and (same(last, dict(legacy_reset_stop_pc=STOP_PC, legacy_reset_ack_pc=ACK_PC)) if startup
+            else same(last, dict(command_serial=n)))
         and 'next_command_setup' not in last
         and same(sim_dma.get('registers'),{'0x80030518':0,'0x80030514':0x40018,
             '0x80030510':count,'0x8003052c':last.get('destination_address')}),
@@ -100,16 +129,21 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
                 configure_ack_pc=ACK_PC,run_stop_pc=STOP_PC,run_ack_pc=ACK_PC))
                 and setup.get('run_request_sha256') == rows[index+1]['card_request_sha256'],
                 'a later command lost its continuous previous-transfer/setup/run cleanup join')
+    deadline = card.get('next_deadline')
     guard(same(card,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,sequence_pending=False,
-        powered=True,atr_events=2,deactivations=1,t0_commands=n,pending_kind=None,
-        next_deadline=None,irq_asserted=False,wire_remaining=0))
+        powered=not reset,atr_events=1 if transitioning else 2,deactivations=0 if transitioning and not reset else 1,t0_commands=n,
+        pending_kind=('reset' if reset else 'off') if transitioning else None,irq_asserted=False,wire_remaining=0))
+        and (integer(deadline, device_tick+1) if transitioning else deadline is None)
         and card.get('rx') == [] and card.get('tx') == [],
-        'the local card must have no pending response, wire byte or interrupt')
+        'the local card must have no pending response, wire byte or interrupt outside the observed deactivation wait')
     backend=card.get('card')
-    guard(same(backend,dict(inserted=True,transactions=n,resets=2,selected='0x6f3c',pending_data=0,tx_header=''))
+    selected = '0x3f00' if ready else '0x7f20' if transitioning else '0x6f3c'
+    guard(same(backend,dict(inserted=True,transactions=n,resets=1 if transitioning else 2,
+        selected=selected,pending_data=0,tx_header=''))
         and backend.get('rx') == [], 'all local backend responses must already be consumed')
     request=card.get('dma_request');later=request.get('later_requests') if type(request) is dict else None
-    guard(type(later) is list and len(later) == n-2, 'continuous native INS history is missing')
+    guard(type(request) is dict and (later is None if startup else type(later) is list and len(later) == n-2),
+        'continuous native INS history is missing')
     first=dict(request)
     for key in ('receive_request','legacy_activation','later_requests'):
         first.pop(key,None)
@@ -127,6 +161,41 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
     # stored requests, elapsed time and payload histories are never rewritten.
     second.update(phase='awaiting-start',transferred_bytes=0,transferred_payload='',native_dma_start_tick=None)
     guard(digest(second) == rows[1]['card_request_sha256'], 'original receive INS digest changed')
+    recent=dma.get('recent')
+    if startup:
+        start = dict(operation='external_sim_channel5_start', address=START, width=4, value=0x8000)
+        guard(type(recent) is list and recent[-2:] == [start, start]
+            and same(card, dict(data_reads=26 if ready else 24, data_writes=10))
+            and same(card.get('registers'), {'0x80140000': int(reset or ready),
+                '0x80140024': int(reset or ready), '0x80140064': 0}),
+            'original completed SELECT/GET RESPONSE must retain its native power transition')
+        if reset or ready:
+            token = request.get('legacy_activation')
+            guard(same(token, dict(phase='atr-published' if ready else 'issued', board_store=True, global_store=True, next_pc=None))
+                and integer(token.get('post_tick'), 1, device_tick)
+                and (integer(token.get('atr_tick'), token['post_tick']+1, device_tick) if ready else token.get('atr_tick') is None)
+                and same(token.get('source_dma_history'), dict(accepted_starts=2, completed_transfers=rows)),
+                'the second ATR must follow the actual native reactivation and cleaned receive')
+        else:
+            guard('legacy_activation' not in request, 'unexpected activation before deactivation')
+    else:
+        _validate_retired_commands(rows, later, recent)
+    if startup:
+        tag = LEGACY_READY_TAG if ready else LEGACY_RESET_TAG if reset else LEGACY_OFF_TAG
+    else:
+        tag = TAG if n == COMMANDS else STATUS_TAG
+    source = dict(tag=tag,
+        command_serial=n,dma_idle_sha256=digest(dma),sim_dma_sha256=digest(sim_dma),
+        card_sha256=digest(card),last_transfer_sha256=digest(last),last_request_sha256=last['card_request_sha256'],
+        completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0,
+        pending_card_response_deadline=deadline)
+    if transitioning:
+        source['legacy_card_stable_sha256'] = startup_card_identity(card, tag)
+    return source
+
+
+def _validate_retired_commands(rows, later, recent):
+    n = len(rows)
     for index,token in enumerate(later):
         row=rows[index+2]
         guard(type(token) is dict, 'a native INS token is not a mapping')
@@ -150,23 +219,23 @@ def retired_engine_source(*, dma, sim_dma, card, device_tick):
             and same(row,dict(transfer_kind='receive',control=0x40018,byte_count=22))
             and token.get('planned_response') == row['payload'],
             'later fully cleaned transfers must belong to actual native STATUS work')
-    recent=dma.get('recent')
     guard(type(recent) is list and len(recent) == 32, 'retained cumulative DMA ledger is missing')
     for serial,item in enumerate(recent,n-len(recent)+1):
         guard(same(item,dict(operation='external_sim_channel5_start',address=START,width=4,value=0x8000,
             command_serial=serial,native_request_sha256=rows[serial-1]['card_request_sha256'],
             native_configuration_writes=3*serial)), 'recent external-start continuity changed')
-    return dict(tag=TAG if n==COMMANDS else STATUS_TAG,command_serial=n,dma_idle_sha256=digest(dma),sim_dma_sha256=digest(sim_dma),
-        card_sha256=digest(card),last_transfer_sha256=digest(last),last_request_sha256=last['card_request_sha256'],
-        completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0,
-        pending_card_response_deadline=None)
 
 
 def valid_source(source):
     n=source.get('command_serial') if type(source) is dict else None
-    return (integer(n,COMMANDS,MAX_NATIVE_COMMANDS) and set(source) == SOURCE_KEYS
-        and same(source,dict(tag=TAG if n==COMMANDS else STATUS_TAG,command_serial=n,
-            completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0,
-            pending_card_response_deadline=None))
+    startup = integer(n, 2, 2)
+    transitioning = startup and source.get('tag') in (LEGACY_OFF_TAG, LEGACY_RESET_TAG)
+    keys = SOURCE_KEYS | {'legacy_card_stable_sha256'} if transitioning else SOURCE_KEYS
+    tags = (LEGACY_OFF_TAG, LEGACY_RESET_TAG, LEGACY_READY_TAG) if startup else (TAG if n == COMMANDS else STATUS_TAG,)
+    return ((startup or integer(n,COMMANDS,MAX_NATIVE_COMMANDS)) and set(source) == keys
+        and source['tag'] in tags
+        and same(source,dict(command_serial=n,completed_payload_transfers=n,native_cleaned_transfers=n,retained_start_word=0))
+        and (integer(source['pending_card_response_deadline'],1) and sha(source['legacy_card_stable_sha256']) if transitioning
+            else source['pending_card_response_deadline'] is None)
         and all(sha(source.get(k)) for k in ('dma_idle_sha256','sim_dma_sha256','card_sha256',
             'last_transfer_sha256','last_request_sha256')))

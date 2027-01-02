@@ -33,6 +33,8 @@ def valid_receipt(row):
         and same(row,dict(address=STATUS_ADDRESS,width=4,value=0,pc=STATUS_PC,sp=SP))
         and all(integer(row.get(k),1) for k in ('instruction_clock','device_tick','ordinal'))
         and valid_source(row.get('source')) and sha(row.get('frame_sha256'))
+        and (row['source']['pending_card_response_deadline'] is None
+            or row['device_tick'] < row['source']['pending_card_response_deadline'])
         and type(row.get('native_code_sha256')) is list and len(row['native_code_sha256']) == 2
         and all(sha(v) for v in row['native_code_sha256'])
         and type(row.get('entry_registers')) is list and len(row['entry_registers']) == 16
@@ -124,7 +126,8 @@ class NativeRetiredSIMDMAStatusReceipt:
         cached = self._source_cache
         if cached is not None:
             prior_key, completion_tick, source = cached
-            if tick >= completion_tick and key == prior_key:
+            deadline = source['pending_card_response_deadline']
+            if tick >= completion_tick and (deadline is None or tick < deadline) and key == prior_key:
                 return dict(source)
         source = retired_engine_source(dma=dma, sim_dma=sim, card=card, device_tick=tick)
         # A successful proof bounds every earlier transfer by the final
@@ -178,8 +181,12 @@ class OpaqueRetiredSIMDMAEMIFence(OpaqueIdleEMIFenceRead):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:
             return None
         engine,card=live_dma_snapshot(self._sim),live_card_snapshot(self._card)
-        if (type(engine) is not dict or not integer(engine.get('accepted_starts'),COMMANDS)
-                or type(card) is not dict or card.get('pending_kind') is not None
+        if type(engine) is not dict or type(card) is not dict:
+            return None
+        starts = engine.get('accepted_starts')
+        startup = integer(starts, 2, 2) and (card.get('pending_kind') in ('off', 'reset')
+            or same(card, dict(atr_events=2, pending_kind=None)))
+        if not startup and (not integer(starts, COMMANDS) or card.get('pending_kind') is not None
                 or card.get('next_deadline') is not None):
             return None  # Earlier boot/pending-response owners keep their exact scopes.
         return super().read_override(address,width,pc=pc,sp=sp,r2=r2)

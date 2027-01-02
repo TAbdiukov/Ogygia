@@ -11,7 +11,8 @@ from phoneemu.errors import Trap
 from .opaque_idle_emi_fence import ADDRESS, FLASH_POLICIES
 from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead, READ_PC, CLOBBER_PC
 from .retired_sim_dma_fence import valid_receipt as _receipt_valid
-from .retired_sim_dma_quiescence import COMMANDS, retired_engine_source, valid_source
+from .retired_sim_dma_quiescence import (COMMANDS, LEGACY_OFF_TAG, LEGACY_RESET_TAG, startup_card_identity,
+    retired_engine_source, valid_source)
 from .sim_dma import live_dma_snapshot
 from .variant import UNLOCKED_IMAGE_SHA256
 from .virtual_sim_card import live_card_snapshot
@@ -21,6 +22,8 @@ LIMIT=512
 CTIRQ2_V1='retired-local-sim139-ctirq2-recovery-v1'
 CTIRQ1_V2='retired-local-sim139-ctirq1-recovery-v2'
 GPT0_V3='retired-local-sim139-gpt0-recovery-v3'
+SIM_OFF='retired-first-local-sim-deactivation-irq'
+SIM_ATR='retired-first-local-sim-reactivation-irq'
 
 
 def _guard(ok,detail):
@@ -41,6 +44,8 @@ def _digest(value):return sha256(json.dumps(value,sort_keys=True,separators=(','
 def _source_valid(s):
     if type(s)is not dict:return False
     if s.get('tag')==GPT0_V3:return _gpt_source_valid(s)
+    if s.get('tag') in (SIM_OFF, SIM_ATR):
+        return _startup_source_valid(s)
     if s.get('tag')==CTIRQ2_V1:
         logical,count_key,extra=2,'tdma_ctirq2_count',set()
     elif s.get('tag')==CTIRQ1_V2 and type(s.get('ctirq_logical_source'))is int and s['ctirq_logical_source']==1:
@@ -53,7 +58,7 @@ def _source_valid(s):
         'tdma_validation',count_key,'tdma_enabled','native_status_read_cpu',
         'native_status_read_tick','idle_request_store_tick'}|extra
     if(set(s)!=keys
-        or not _int(s.get('command_serial'),COMMANDS)
+        or not (_int(s.get('command_serial'),COMMANDS) or _int(s.get('command_serial'),2,2))
         or any(not _int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
             'wake_device_tick','tdma_validation',count_key,'native_status_read_cpu','native_status_read_tick'))
         or not _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
@@ -84,7 +89,7 @@ def _gpt_source_valid(s):
         instructions_per_tick=34667,status=1,remaining=9,running=True,irq_asserted=True,
         expiry_phase_numerator=0)
     return(type(s)is dict and set(s)==keys and s.get('tag')==GPT0_V3
-        and _int(s.get('command_serial'),COMMANDS)
+        and (_int(s.get('command_serial'),COMMANDS) or _int(s.get('command_serial'),2,2))
         and all(_int(s.get(k),1)for k in('status_ordinal','idle_discard_count','sleep_sequence',
             'wake_device_tick','gpt_expiration_count','native_status_read_cpu','native_status_read_tick'))
         and _int(s.get('idle_request_store_tick'),s['native_status_read_tick']+1,s['wake_device_tick']-1)
@@ -146,9 +151,62 @@ def _gpt_source(source,receipt,count,status,idle_fence,idle_sleep,irq,timers,dev
             expiry_phase_numerator=0))
 
 def _selected_counter(source):
+    if source['tag'] in (SIM_OFF, SIM_ATR): return 3, source['wake_device_tick']
     if source['tag']==GPT0_V3:return 9,source['gpt_expiration_count']
     if source['tag']==CTIRQ2_V1:return 2,source['tdma_ctirq2_count']
     return source['ctirq_logical_source'],source['tdma_selected_event_count']
+
+
+def _startup_source_valid(source):
+    hashes = {'status_sha256', 'idle_fence_sha256', 'idle_request_sha256', 'idle_wake_sha256',
+        'irq_observation_sha256', 'irq_sha256', 'published_card_sha256'}
+    clocks = {'status_ordinal', 'idle_discard_count', 'sleep_sequence', 'wake_device_tick',
+        'native_status_read_cpu', 'native_status_read_tick', 'idle_request_store_tick'}
+    engine = source.get('retired_engine_source')
+    return (set(source) == hashes | clocks | {'tag', 'command_serial', 'retired_engine_source'}
+        and source['tag'] in (SIM_OFF, SIM_ATR) and _same(source, dict(command_serial=2))
+        and all(_int(source[k], 1) for k in clocks)
+        and all(type(source.get(k)) is str and len(source[k]) == 64
+            and all(ch in '0123456789abcdef' for ch in source[k]) for k in hashes)
+        and source['native_status_read_tick'] < source['idle_request_store_tick'] < source['wake_device_tick']
+        and valid_source(engine) and engine['tag'] == (LEGACY_OFF_TAG if source['tag'] == SIM_OFF else LEGACY_RESET_TAG)
+        and engine['pending_card_response_deadline'] == source['wake_device_tick'])
+
+
+def _startup_source(*, source, receipt, count, dma, sim_dma, card, status, idle_fence, idle_sleep, irq, device_tick):
+    deadline = source['pending_card_response_deadline']
+    reset = source['tag'] == LEGACY_RESET_TAG
+    sequence = idle_sleep.get('requests')
+    request, wake, observed = (idle_sleep.get(k) for k in ('last_request', 'last_wake', 'last_irq_observation'))
+    _guard(_digest(dma) == source['dma_idle_sha256'] and _digest(sim_dma) == source['sim_dma_sha256']
+        and _same(card, dict(powered=reset, deactivations=1, pending_kind=None, next_deadline=None, irq_asserted=True))
+        and startup_card_identity(card, source['tag']) == source['legacy_card_stable_sha256'],
+        'the startup power event must keep both cleaned transfers and its actual card state')
+    if reset:
+        _guard(_same(card, dict(atr_events=2, rx=[0x3B, 0]))
+            and _same(card['card'], dict(resets=2, selected='0x3f00'))
+            and _same(card['dma_request']['legacy_activation'], dict(phase='atr-published', atr_tick=deadline)),
+            'the actual native reactivation must publish the second ATR at its scheduled deadline')
+    irq_state = dict(pending=0, asserted=8, requests=8, active=None, can_deliver=True)
+    _guard(_int(sequence, 1) and _same(idle_sleep, dict(enabled=True, sleeping=False, sequence_pending=False,
+        wakes=sequence, wake_checks=sequence, pending_request=None))
+        and _same(request, dict(value=3, store_pc=0x40000F10, poststore_pc=0x40000F12, sequence=sequence,
+            committed_cpsr=0xF3, stop_mcu=True, stop_ahb=True, frame_sp=receipt['sp'], tcb_pointer=0x29798))
+        and _int(request.get('store_time'), receipt['device_tick']+1, deadline-1)
+        and _same(request, dict(commit_time=request['store_time']))
+        and _same(wake, dict(sequence=sequence, request_sequence=sequence, time=deadline, eligible_mask=8,
+            hardware_lines=[3], elapsed_device_ticks=deadline-request['commit_time']))
+        and all(type(line) is int for line in wake['hardware_lines'])
+        and _same(observed, dict(**irq_state, eligible_mask=8, time=deadline))
+        and _same(irq, irq_state) and type(irq.get('mask')) is int and irq['mask'] == observed.get('mask')
+        and type(irq.get('mode')) is int and irq['mode'] == observed.get('mode')
+        and deadline <= device_tick, 'the actual SIM power event must wake the same native IDLE sleep')
+    return dict(tag=SIM_ATR if reset else SIM_OFF, command_serial=2, status_ordinal=receipt['ordinal'], idle_discard_count=count,
+        sleep_sequence=sequence, wake_device_tick=deadline, native_status_read_cpu=receipt['instruction_clock'],
+        native_status_read_tick=receipt['device_tick'], idle_request_store_tick=request['store_time'],
+        retired_engine_source=source, status_sha256=_digest(status), idle_fence_sha256=_digest(idle_fence),
+        idle_request_sha256=_digest(request), idle_wake_sha256=_digest(wake),
+        irq_observation_sha256=_digest(observed), irq_sha256=_digest(irq), published_card_sha256=_digest(card))
 
 
 def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,device_tick,timers=None):
@@ -162,9 +220,7 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         and _receipt_valid(receipt) and type(status.get('observed_native_global_reads'))is int
         and status['observed_native_global_reads']==receipt['ordinal'],
         'the latest real accepted native global-status receipt must still be eligible')
-    source=retired_engine_source(dma=dma,sim_dma=sim_dma,card=card,device_tick=device_tick)
-    _guard(_digest(source)==_digest(receipt['source']),
-        'all cleaned transfers and the idle card must match the actual status source')
+    source = receipt['source']
     count=idle_fence.get('completed_discards');proof=idle_fence.get('last_bus_proof')
     _guard(_int(count,1) and _same(idle_fence,dict(enabled=True,firmware_sha256=UNLOCKED_IMAGE_SHA256,
         sequence_pending=False,admitted_reads=count,native_known_stores=count,
@@ -172,7 +228,13 @@ def retired_irq_source(*,dma,sim_dma,card,status,idle_fence,idle_sleep,irq,tdma,
         and _digest(proof.get('native_status_receipt'))==_digest(receipt),
         'the same actual status must already have completed its exact native IDLE discard')
     _guard(_digest(proof.get('retired_sim_dma_source'))==_digest(source),
-        'the completed IDLE source and current DMA/card state differ')
+        'the completed IDLE source differs from the accepted status')
+    if source['tag'] in (LEGACY_OFF_TAG, LEGACY_RESET_TAG) and card.get('pending_kind') is None:
+        return _startup_source(source=source, receipt=receipt, count=count, dma=dma, sim_dma=sim_dma,
+            card=card, status=status, idle_fence=idle_fence, idle_sleep=idle_sleep, irq=irq, device_tick=device_tick)
+    current = retired_engine_source(dma=dma, sim_dma=sim_dma, card=card, device_tick=device_tick)
+    _guard(_digest(current)==_digest(source),
+        'all cleaned transfers and the idle card must match the actual status source')
     sequence=idle_sleep.get('requests');request=idle_sleep.get('last_request')
     wake=idle_sleep.get('last_wake');observation=idle_sleep.get('last_irq_observation')
     lines=wake.get('hardware_lines')if type(wake)is dict else None
@@ -264,11 +326,13 @@ class OpaqueRetiredSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
     def read_override(self,address,width,*,pc,sp,r2=None):
         if not self.enabled or address!=ADDRESS or pc!=READ_PC:return None
         engine=live_dma_snapshot(self._sim)
-        if type(engine)is dict and not _int(engine.get('accepted_starts'),COMMANDS):return None
         card=live_card_snapshot(self._card)
+        starts = engine.get('accepted_starts') if type(engine) is dict else None
         phase=card.get('pending_kind')if type(card)is dict else None
-        if(type(card)is dict and 'pending_kind'in card
-            and type(phase)is str and phase in('t0','reset','refill','off')):
+        startup = _int(starts, 2, 2) and (phase in ('off', 'reset')
+            or _same(card, dict(irq_asserted=True, deactivations=1, pending_kind=None))
+            or _same(card, dict(atr_events=2, pending_kind=None)))
+        if not startup and (not _int(starts, COMMANDS) or phase in ('t0','reset','refill','off')):
             return None  # Other proved readers retain pending/response/reset/off categories.
         _guard(len(self._records)<LIMIT,'the finite512 observed retired-SIM recovery budget is exhausted')
         frame=self._frame

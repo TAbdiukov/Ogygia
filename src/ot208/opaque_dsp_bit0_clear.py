@@ -17,8 +17,11 @@ MODE_ADDRESS,FRAME_SP,CLOBBER_VALUE=0x44378,0x40005C54,0x6B244
 TASK,STACK_BASE,STACK_SIZE,TASK_ENTRY=0x25BF4,0x24BF8,0xFF8,0x081387B5
 PATH=(0x080ED038,0x080ED03A,STORE_PC,0x080ED03E,0x080EFBB2,
       0x080EFBB4,0x08196AF8,0x08196AFA,GATE_PC)
-ENTRY_FIXED=((0,0x58000360),(1,2),(2,0x80230000),(3,1),(4,MODE_ADDRESS),(5,0xFB34),
+ENTRY_FIXED=((0,0x58000360),(1,2),(4,MODE_ADDRESS),(5,0xFB34),
     (6,0),(10,0x400054B0),(11,0x25BEC),(12,0x08196C11),(13,FRAME_SP),(14,0x080EFBB3))
+# The leaf preserves R2/R3 and never uses them. Both pairs occur in the same
+# native L4 caller and still have to propagate exactly to the clobber.
+SAVED_ARGUMENTS = ((0x80230000, 1), (0x2710, FRAME_SP+8))
 
 
 def guard(ok,detail):
@@ -88,6 +91,7 @@ class OpaqueDSPBit0Clear:
         entry=tuple(self._regs(n)for n in range(15))
         guard(all(type(v)is int and 0<=v<=0xFFFFFFFF for v in entry)
             and all(entry[n]==v for n,v in ENTRY_FIXED)and self._regs(15)==READ_PC
+            and entry[2:4] in SAVED_ARGUMENTS
             and(r2 is None or type(r2)is int and r2==entry[2]),'native mode2 operands/caller differ')
         guard(self._word(0x40006594)==TASK and self._word(TASK+0xC)==0x5441534B
             and self._ordinary(TASK+0x10,3)==b'L4\0'and self._word(TASK+0x24)==STACK_BASE
@@ -158,6 +162,7 @@ class OpaqueDSPBit0Clear:
         check(self.enabled and type(self._entry)is tuple and len(self._entry)==15
             and all(type(v)is int and 0<=v<=0xFFFFFFFF for v in self._entry)
             and all(self._entry[n]==v for n,v in ENTRY_FIXED)
+            and self._entry[2:4] in SAVED_ARGUMENTS
             and type(self._frame)is bytes and len(self._frame)==0x50
             and type(self._known_hash)is str and len(self._known_hash)==64
             and all(c in '0123456789abcdef'for c in self._known_hash),'native read/source history incomplete')

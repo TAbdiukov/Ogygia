@@ -34,6 +34,11 @@ def _int(value, lo=0, hi=0xFFFFFFFFFFFFFFFF):
     return type(value) is int and lo <= value <= hi
 
 
+def select_send_serial(serial):
+    """A completed SELECT send, with command 2 reserved for GET RESPONSE."""
+    return _int(serial, 1, 512) and serial != 2
+
+
 def _typed_equal(actual, expected):
     if type(actual) is not type(expected):
         return False
@@ -56,7 +61,7 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
         and all(type(s) is dict for s in (dma, sim_dma, card)),
            'source metadata or current device clock is untyped')
     n = sim_dma.get('accepted_starts')
-    _guard(_int(n, 3, 512) and _same(sim_dma, dict(enabled=True,
+    _guard(select_send_serial(n) and _same(sim_dma, dict(enabled=True,
         firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False, configured=True,
         captured_configuration_writes=3*n, active_transfer=None, next_deadline=None)),
         'all accepted SIM transfers must have completed with no pending DMA work')
@@ -114,32 +119,54 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
         and _same(sim_dma.get('registers'), {'0x80030518': 0x8000,
             '0x80030514': 0x14, '0x80030510': 2, '0x8003052c': last['source_address']}),
         'last completed send must retain its authored STR, source and exact CON14/COUNT2')
+    first_select = n == 1
     _guard(_same(card, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
-        sequence_pending=False, powered=True, atr_events=2, deactivations=1,
+        sequence_pending=False, powered=True, atr_events=1 if first_select else 2,
+        deactivations=0 if first_select else 1,
         t0_commands=n-1, pending_kind='t0', irq_asserted=False, wire_remaining=0,
         rx=[], tx=[0xA0, 0xA4, 0, 0, 2]))
+        and _same(card.get('card'), dict(transactions=n-1))
         and _int(card.get('next_deadline'), deadline_floor),
         'the separate pending local-card response must remain pending and unconsumed')
     request = card.get('dma_request')
-    later = request.get('later_requests') if type(request) is dict else None
-    _guard(type(later) is list and len(later) == n-2,
-           'every later transfer needs its continuously observed INS token')
+    _guard(type(request) is dict, 'the original SELECT needs its continuously observed INS token')
     first = dict(request)
     for key in ('receive_request', 'legacy_activation', 'later_requests'):
         first.pop(key, None)
     first.update(phase='awaiting-payload', transferred_payload=None)
-    second = deepcopy(request.get('receive_request'))
     _guard(_same(rows[0], dict(frame_sp=0x245CC, source_address=0x2476D,
         byte_count=2, control=0x14, payload='7f20'))
         and request.get('phase') == 'payload-transferred'
         and request.get('transferred_payload') == '7f20'
-        and _digest(first) == rows[0].get('card_request_sha256')
-        and _same(rows[1], dict(frame_sp=0x245CC, transfer_kind='receive',
+        and _digest(first) == rows[0].get('card_request_sha256'),
+        'the first native SELECT and complete payload must remain intact')
+    recent = dma.get('recent')
+    _guard(type(recent) is list and 1 <= len(recent) <= 32,
+           'actual retired-idle start ledger is absent')
+    if first_select:
+        _guard(set(request) == set(first) and _same(card['card'], dict(resets=1, inserted=True))
+            and _same(recent[-1], dict(operation='external_sim_channel5_start', address=START, width=4, value=0x8000)),
+            'the first SELECT must retain its original card activation and start receipt')
+    else:
+        _check_later_sends(n, rows, request, recent)
+    return dict(tag=TAG, command_serial=n, dma_idle_sha256=_digest(dma),
+        sim_dma_sha256=_digest(sim_dma), card_sha256=_digest(card),
+        last_transfer_sha256=_digest(last), last_request_sha256=last['card_request_sha256'],
+        completed_payload_transfers=n, native_cleaned_transfers=n-1,
+        retained_start_word=0x8000, pending_card_response_deadline=card['next_deadline'])
+
+
+def _check_later_sends(n, rows, request, recent):
+    later = request.get('later_requests')
+    _guard(type(later) is list and len(later) == n-2,
+           'every later transfer needs its continuously observed INS token')
+    second = deepcopy(request.get('receive_request'))
+    _guard(_same(rows[1], dict(frame_sp=0x245CC, transfer_kind='receive',
             destination_address=0x247A8, byte_count=22, control=0x40018))
         and _same(second, dict(phase='data-transferred', transferred_bytes=22))
         and type(rows[1].get('payload')) is str and len(rows[1]['payload']) == 44
         and second.get('transferred_payload') == rows[1]['payload'],
-        'the first two real native requests and complete byte histories must remain intact')
+        'the original native GET RESPONSE and complete byte history must remain intact')
     second.update(phase='awaiting-start', transferred_bytes=0,
                   transferred_payload='', native_dma_start_tick=None)
     _guard(_digest(second) == rows[1].get('card_request_sha256'),
@@ -166,24 +193,33 @@ def _completed_engine_source(*, dma, sim_dma, card, completion_bound, deadline_f
             frame_sp=row['frame_sp']+8)) and _digest(original) == row.get('card_request_sha256'),
             'completed DMA lost the exact original INS/caller/time/request digest')
     _guard(_same(later[-1], dict(header='a0a4000002', data_length=2,
-        source_address=last['source_address']))
-        and type(card.get('card')) is dict and type(card['card'].get('transactions')) is int
-        and card['card']['transactions'] == n-1,
-        'latest pending SELECT and previous completed backend responses disagree')
-    recent = dma.get('recent')
-    _guard(type(recent) is list and 1 <= len(recent) <= 32,
-           'actual retired-idle start ledger is absent')
-    for serial, item in enumerate(recent, n-len(recent)+1):
-        _guard(serial >= 3 and _same(item, dict(operation='external_sim_channel5_start',
+        source_address=rows[-1]['source_address'])),
+        'latest pending SELECT lost its actual native request')
+    extended = min(n-2, len(recent))
+    startup = recent[:-extended]
+    if startup:
+        first_starts = min(2, len(startup))
+        _guard(all(_same(item, dict(operation='external_sim_channel5_start',
+            address=START, width=4, value=0x8000)) and 'command_serial' not in item
+            for item in startup[-first_starts:]), 'original legacy start ledger changed')
+        # The bounded ledger can still include reset-idle observations before
+        # the first two legacy starts have aged out of its window.
+        boot = {
+            'global_idle_read': (STATUS_ADDRESS, 0),
+            'quiet_channel5_stop': (START, 0),
+            'quiet_channel5_ack': (START+8, 0x8000),
+        }
+        for item in startup[:-first_starts]:
+            operation = item.get('operation') if type(item) is dict else None
+            _guard(type(operation) is str and operation in boot
+                and _same(item, dict(address=boot[operation][0], width=4, value=boot[operation][1])),
+                'reset-idle prefix was not an accepted read or quiet pair')
+    for serial, item in enumerate(recent[-extended:], n-extended+1):
+        _guard(_same(item, dict(operation='external_sim_channel5_start',
             address=START, width=4, value=0x8000, command_serial=serial,
             native_request_sha256=rows[serial-1]['card_request_sha256'],
             native_configuration_writes=3*serial)),
             'retired idle ledger lost its actual recent start continuity')
-    return dict(tag=TAG, command_serial=n, dma_idle_sha256=_digest(dma),
-        sim_dma_sha256=_digest(sim_dma), card_sha256=_digest(card),
-        last_transfer_sha256=_digest(last), last_request_sha256=last['card_request_sha256'],
-        completed_payload_transfers=n, native_cleaned_transfers=n-1,
-        retained_start_word=0x8000, pending_card_response_deadline=card['next_deadline'])
 
 
 def completed_engine_source(*, dma, sim_dma, card, device_tick):

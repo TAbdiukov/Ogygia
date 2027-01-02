@@ -149,7 +149,10 @@ def native(f):
 
 
 @pytest.mark.parametrize('global_first',[False,True])
-def test_actual_original_clear_echo_and_clobber_require_both_store_observers(f,global_first):
+@pytest.mark.parametrize('persisted_startup', [False, True])
+def test_actual_original_clear_echo_and_clobber_require_both_store_observers(f,global_first,persisted_startup):
+    if persisted_startup:
+        f.regs[2:4] = [0x2710, clear.FRAME_SP+8]
     uc=native(f);owner=f.owner;owner._read=uc.mem_read;owner._regs=lambda n:uc.reg_read(IDS[n]);writes=[]
     before=bytes(f.low),bytes(f.sram),f.authority.known_words
     def read(uc,kind,a,n,v,user):

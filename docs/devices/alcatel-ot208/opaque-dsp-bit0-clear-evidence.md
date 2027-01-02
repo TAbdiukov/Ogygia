@@ -59,6 +59,11 @@ L4 task, TCB `25BF4`, stack `24BF8` plus `FF8`, entry `081387B5`, saved SP
 mode/callback state and live code remain guarded. Inherited unused registers
 R7–R9 are sealed as observed, not replaced with guessed constants.
 
+The persisted TEST SIM replay reaches the same mode2 caller, L4 task and
+saved returns. Its preserved R2/R3 pair is `00002710/40005C5C`. The original
+clear, echo and clobber instructions leave those registers untouched. Both
+observed pairs are checked at entry and preserved through the clobber.
+
 ## Separate partial authority
 
 `OpaqueDSPBit0Clear` is intrinsically off. Its first exact read admits an

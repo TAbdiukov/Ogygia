@@ -177,12 +177,50 @@ def test_bad_access_cannot_begin(f, changes):
 
 
 @pytest.mark.parametrize('address', [FRAME_SP+8, FRAME_SP+0x10, FRAME_SP+0x28, FRAME_SP+0x54,
-    FRAME_SP+0x74, FRAME_SP+0x9C, 0x2476D, 0x24860+0x10, 0x6532D, 0x081A9482, 0x0812812C])
+    FRAME_SP+0x9C, 0x2476D, 0x24860+0x10, 0x6532D, 0x081A91A0, 0x081A9482, 0x0812812C])
 def test_actual_payload_caller_task_filter_and_code_are_required(f, address):
     if address >= 0x08000000: f.image[address-0x08000000] ^= 2
     else: f.low[address] ^= 2
     with pytest.raises(Trap): issue(f)
     assert not f.owner.sequence_pending and not f.owner.snapshot()['issued']
+
+
+def test_captured_cold_sim_startup_reaches_second_activation(tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    archive = os.environ.get('OT208_PERSISTED_SIM_FIRST_SELECT_STATE')
+    if not firmware or not archive:
+        pytest.skip('external unlocked firmware and persisted SIM SELECT checkpoint required')
+    path = Path(archive)
+    diagnostic = json.loads((path.parent / 'pre-read' / 'diagnostic.json').read_bytes())
+    profile = OT208Profile(**diagnostic['settings'])
+    machine = load_state(OT208Machine(firmware, profile), path)
+    assert machine.cpu.reg(15) == STATUS_PC
+    assert int.from_bytes(machine.diagnostic_memory_read(FRAME_SP+0x74, 4), 'little') == 0x40003E05
+    assert machine.run(1, quantum=84) == 'budget_exhausted'
+    assert machine.opaque_sim_t0_diagnostics.snapshot()['admitted_opaque_reads'] == 2
+    assert machine.opaque_sim_t0_diagnostics.snapshot()['stack_writes_observed'] == 26
+    assert machine.virtual_sim_card.snapshot()['t0_commands'] == 0
+    assert machine.sim_dma.snapshot()['accepted_starts'] == 0
+
+    def before_post_reset_select(uc, pc, width, user):
+        if machine.virtual_sim_card.snapshot()['t0_commands'] == 2:
+            machine.pending = ('stop', 'before_post_reset_select')
+            uc.emu_stop()
+
+    hook = machine.uc.hook_add(UC_HOOK_CODE, before_post_reset_select, begin=STATUS_PC, end=STATUS_PC)
+    try:
+        assert machine.run(6000, quantum=4096) == 'before_post_reset_select'
+    finally:
+        machine.uc.hook_del(hook)
+    card = machine.virtual_sim_card.snapshot()
+    assert (card['t0_commands'], card['atr_events'], card['deactivations']) == (2, 2, 1)
+    assert machine.opaque_published_sim_dma_irq_fence.snapshot()['admitted_reads'] == 1
+    assert machine.native_key_event_count == 0
+    assert machine.opaque_retired_sim_dma_irq_fence.snapshot()['admitted_reads'] >= 2
+    saved = tmp_path / 'post-reset-first-select.ppst'
+    save_state(machine, saved)
+    clone = load_state(OT208Machine(firmware, profile), saved)
+    assert compare(machine, clone)['equal']
 
 
 @pytest.mark.parametrize('target,key,value', [('card','atr_events',0), ('card','data_reads',True),

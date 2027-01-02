@@ -11,6 +11,7 @@ from phoneemu.errors import Trap
 from .opaque_idle_emi_fence import ADDRESS, FLASH_POLICIES
 from .opaque_idle_emi_recovery import OpaqueIdleEMIRecoveryRead, READ_PC, CLOBBER_PC
 from .completed_sim_dma_fence import _receipt_valid
+from .sim_dma_quiescence import select_send_serial
 from .sim_t0_publication import publication_receipt_valid
 from .variant import UNLOCKED_IMAGE_SHA256
 
@@ -43,7 +44,7 @@ def _source_valid(s):
         'idle_request_store_tick', 'publication_receipt'}
     if (type(s) is not dict or set(s) != keys
             or s.get('tag') != 'observed-local-sim-completed-dma-response-irq-v1'
-            or not _int(s.get('command_serial'), 3, LIMIT) or s['command_serial'] == 73
+            or not select_send_serial(s.get('command_serial')) or s['command_serial'] == 73
             or any(not _int(s.get(k), 1) for k in ('status_ordinal', 'idle_discard_count',
                 'sleep_sequence', 'publication_ordinal', 'wake_device_tick', 'native_status_read_cpu',
                 'native_status_read_tick'))
@@ -83,14 +84,17 @@ def published_source(*, dma, sim_dma, card, status, idle_fence, idle_sleep, irq,
         and _digest(sim_dma) == r['source']['sim_dma_sha256'],
         'actual status/before-publication/current-card and unchanged DMA sources must join exactly')
     token = card.get('dma_request')
-    later = token.get('later_requests') if type(token) is dict else None
-    _guard(type(later) is list and len(later) == serial-2,
-        'published response lost its complete native INS history')
+    _guard(type(token) is dict, 'published response lost its native INS history')
+    if serial != 1:
+        later = token.get('later_requests')
+        _guard(type(later) is list and len(later) == serial-2,
+            'published response lost its complete native INS history')
+        token = later[-1]
     _guard(_same(card, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256, sequence_pending=False,
         powered=True, irq_asserted=True, t0_commands=serial, pending_kind=None, next_deadline=None,
         wire_remaining=0, rx=[], tx=[])) and _same(card.get('registers'),
             {'0x80140064': 0, '0x80140068': p['response_status'][0], '0x8014006c': p['response_status'][1]})
-        and _digest(later[-1]) == p['native_request_sha256'],
+        and _digest(token) == p['native_request_sha256'],
         'published SELECT must retain its exact native INS token and actual response words')
     count = idle_fence.get('completed_discards'); previous = idle_fence.get('last_bus_proof')
     _guard(_int(count, 1) and _same(idle_fence, dict(enabled=True, firmware_sha256=UNLOCKED_IMAGE_SHA256,
@@ -240,7 +244,7 @@ class OpaquePublishedSIMDMAIRQFence(OpaqueIdleEMIRecoveryRead):
             if(not _source_valid(s)or set(proof)!={'dma_reads','flash_policy','program_requests',
                     'programmed_halfwords','erase_requests','erased_sectors','published_card_source','irq_read_cpu','irq_read_tick'}
                 or not _int(s.get('status_ordinal'),status+1)or not _int(s.get('idle_discard_count'),idle+1)
-                or not _int(s.get('sleep_sequence'),sleep+1)or not _int(s.get('command_serial'),3,512)
+                or not _int(s.get('sleep_sequence'),sleep+1)or not select_send_serial(s.get('command_serial'))
                 or s['command_serial']<serial or not _int(s.get('wake_device_tick'),wake+1)
                 or not _int(s.get('publication_ordinal'),count+1)
                 or s['native_status_read_cpu']<=last_cpu or s['native_status_read_tick']<=last_tick
