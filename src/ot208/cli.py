@@ -29,7 +29,7 @@ from .firmware import is_original
 from .machine import OT208Machine
 from .persistence import OT208StorageImage, supports_storage
 from .profile import FIRMWARE_SHA256, load_profile, select_sim
-from .variant import is_unlocked
+from .variant import UNLOCKED_VARIANT, is_unlocked
 
 
 LOCKED_FIRMWARE = 'Locked Alcatel OT-208 firmware supplied'
@@ -147,21 +147,36 @@ def _save_diagnostic(machine, diagnostic, output, profile):
         (output / 'sram.bin').write_bytes(machine.diagnostic_memory_read(profile.ram_base, profile.ram_size))
 
 
-def _load_state_with_audio_profile(machine, path, automatic_profiles):
+def _select_launch_receive_policy(profile, automatic_profiles, *, enabled):
+    if (enabled and profile.variant == UNLOCKED_VARIANT and profile.mode == 'ui-first'
+            and profile.sim_policy == 'virtual-no-atr' and profile.receive_job_policy == 'virtual-underflow'
+            and profile.receive_job2_policy == 'strict'):
+        # A persisted boot can replace its cancelled first job before Home.
+        # Keep the earlier launch identities available for existing archives.
+        previous_profiles = automatic_profiles or (profile,)
+        return replace(profile, receive_job2_policy='virtual-underflow-job2'), previous_profiles
+    return profile, automatic_profiles
+
+
+def _load_state_with_launch_profiles(machine, path, automatic_profiles):
     try:
         return load_state(machine, path)
     except SaveStateIdentityError:
-        alternate = next((profile for profile in automatic_profiles if profile != machine.profile), None)
-        if alternate is None:
-            raise
         from .state import dispose
-        candidate = OT208Machine(machine.firmware.path, alternate, trace=machine.trace, stop_at=machine.stop_at)
-        try:
-            if candidate.firmware.sha256 != machine.firmware.sha256:
-                raise
-            return load_state(candidate, path)
-        finally:
-            dispose(candidate)
+        for alternate in automatic_profiles:
+            if alternate == machine.profile:
+                continue
+            candidate = OT208Machine(machine.firmware.path, alternate, trace=machine.trace, stop_at=machine.stop_at)
+            try:
+                if candidate.firmware.sha256 != machine.firmware.sha256:
+                    raise
+                try:
+                    return load_state(candidate, path)
+                except SaveStateIdentityError:
+                    continue
+            finally:
+                dispose(candidate)
+        raise
 
 
 def _protected_state_inputs(machine, args):
@@ -280,6 +295,9 @@ def _main(argv=None, *, retain_machine=None):
             automatic_profiles = (profile, interactive)
             profile = interactive
         launch_profile, launch_automatic_profiles = profile, automatic_profiles
+        automatic_receive = automatic_unlocked and 'receive_job2_policy' not in explicit_fields
+        profile, automatic_profiles = _select_launch_receive_policy(
+            profile, automatic_profiles, enabled=automatic_receive)
         if args.volume is not None and (not math.isfinite(args.volume) or not 0 <= args.volume <= 1):
             raise ValueError('--volume must be a finite number from 0 through 1')
         interface_requests = at_requests(args, 'alcatel-ot208', headless=args.headless)
@@ -396,7 +414,7 @@ def _main(argv=None, *, retain_machine=None):
                 startup_settings.arm(machine, startup_mode,
                                      existing_storage=storage is not None and storage.loaded)
             if loaded_state:
-                replacement = _load_state_with_audio_profile(machine, args.load_state, automatic_profiles)
+                replacement = _load_state_with_launch_profiles(machine, args.load_state, automatic_profiles)
                 from .state import dispose
                 previous_machine, machine = machine, replacement
                 states.machine = machine
@@ -555,7 +573,7 @@ def _main(argv=None, *, retain_machine=None):
                                 operation = 'Saved'
                             else:
                                 # Validate a fresh whole phone before touching the live one.
-                                replacement = _load_state_with_audio_profile(machine, states.path, automatic_profiles)
+                                replacement = _load_state_with_launch_profiles(machine, states.path, automatic_profiles)
                                 if not flush_storage(required=True):
                                     from .state import dispose
                                     dispose(replacement)
@@ -663,6 +681,8 @@ def _main(argv=None, *, retain_machine=None):
                                 next_profile = select_sim(launch_profile, inserted)
                                 next_automatic_profiles = tuple(select_sim(candidate, inserted)
                                     for candidate in launch_automatic_profiles)
+                                next_profile, next_automatic_profiles = _select_launch_receive_policy(
+                                    next_profile, next_automatic_profiles, enabled=automatic_receive)
                             replacement = OT208Machine(args.firmware, next_profile, trace=trace,
                                 stop_at='first_native_frame' if frame_stop or locked_logo_cap else None)
                             if replacement.firmware_sha256 != machine.firmware_sha256:

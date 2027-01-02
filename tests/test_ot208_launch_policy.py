@@ -9,7 +9,7 @@ import pytest
 
 from ot208 import cli
 from ot208.profile import FIRMWARE_SHA256
-from phoneemu.errors import Trap
+from phoneemu.errors import SaveStateIdentityError, Trap
 
 
 def stub_machine(monkeypatch, digest):
@@ -129,6 +129,57 @@ def test_detected_unlocked_launch_enables_audio_cycles_unless_overridden(
     assert cli.main(arguments(tmp_path, stop_at='first-frame') + ['--no-storage', *options]) == 0
     machine, = machines
     assert machine.profile.audio_cycle_policy == expected
+
+
+@pytest.mark.parametrize(('options', 'expected'), [
+    ([], 'virtual-underflow-job2'),
+    (['--no-sim'], 'virtual-underflow-job2'),
+    (['--sim'], 'strict'),
+    (['--config', 'profiles/ot208-unlocked.toml'], 'strict'),
+    (['--set', 'receive_job2_policy=strict'], 'strict'),
+    (['--set', 'receive_job_policy=strict'], 'strict'),
+])
+def test_only_automatic_unlocked_no_sim_launch_prefers_the_guarded_receive_policy(
+        tmp_path, monkeypatch, options, expected):
+    machines = stub_machine(monkeypatch, '2' * 64)
+    monkeypatch.setattr(cli, 'is_unlocked', lambda path: True)
+    assert cli.main(arguments(tmp_path, stop_at='first-frame') + ['--no-storage', *options]) == 0
+    machine, = machines
+    assert machine.profile.receive_job2_policy == expected
+
+
+def test_old_automatic_state_recovers_its_exact_launch_profile(monkeypatch, tmp_path):
+    from dataclasses import replace
+    from ot208 import state
+    from ot208.profile import load_profile
+
+    original = load_profile('profiles/ot208-unlocked.toml')
+    previous = replace(original, audio_cycle_policy='virtual-request-cycles')
+    preferred, alternatives = cli._select_launch_receive_policy(
+        previous, (original, previous), enabled=True)
+    firmware = SimpleNamespace(path=tmp_path / 'input', sha256='1' * 64)
+    current = SimpleNamespace(profile=preferred, firmware=firmware, trace=None, stop_at=None)
+    disposed, attempts = [], []
+    archive = tmp_path / 'older.ppst'
+    restored = SimpleNamespace(profile=previous)
+
+    def construct(path, profile, *, trace, stop_at):
+        assert path == firmware.path
+        return SimpleNamespace(profile=profile, firmware=firmware)
+
+    def restore(candidate, path):
+        assert path == archive
+        attempts.append(candidate.profile)
+        if candidate.profile != previous:
+            raise SaveStateIdentityError('incompatible archive identity')
+        return restored
+
+    monkeypatch.setattr(cli, 'OT208Machine', construct)
+    monkeypatch.setattr(cli, 'load_state', restore)
+    monkeypatch.setattr(state, 'dispose', disposed.append)
+    assert cli._load_state_with_launch_profiles(current, archive, alternatives) is restored
+    assert attempts == [preferred, original, previous]
+    assert [candidate.profile for candidate in disposed] == [original, previous]
 
 
 @pytest.mark.parametrize('stop_at', [None, 'first-frame', 'first_native_frame'])

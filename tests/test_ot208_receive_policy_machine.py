@@ -15,6 +15,7 @@ from ot208.machine import OT208Machine
 from ot208.profile import load_profile
 from ot208.virtual_receive_underflow import VirtualReceiveUnderflowInputs, READS
 from phoneemu.errors import Trap
+from phoneemu.savestates import load_state, save_state
 
 
 @pytest.fixture
@@ -114,3 +115,34 @@ def test_native_board_routing_executes_nine_test_reads_and_defers_slot3(create_m
         machine.board.read(0x50000110, 2)
     assert retired_calls == [(0x50000110, 2)]
     assert machine.read(0x08000000, 0x400000) == machine.firmware.data
+def test_persisted_mmi_interruption_and_deferred_idle_use_separate_native_frames(monkeypatch, tmp_path):
+    firmware = os.environ.get('OT208_UNLOCKED_FIRMWARE')
+    archive = os.environ.get('OT208_PERSISTED_MMI_RECEIVE_STATE')
+    if not firmware or not archive:
+        pytest.skip('external unlocked firmware and persisted MMI receive checkpoint required')
+
+    profile = load_profile(Path(__file__).parents[1] / 'profiles/ot208-unlocked.toml', overrides=[
+        'quantum=512', 'audio_cycle_policy=virtual-request-cycles', 'receive_job2_policy=virtual-underflow-job2'])
+    machine = load_state(OT208Machine(firmware, profile), archive)
+    initial, deferred = machine.virtual_receive_underflow, machine.virtual_deferred_receive_underflow
+    assert machine.cpu.reg(15) == 0x081835CE and initial._next == deferred._next == 0
+
+    regs = initial._regs
+    with monkeypatch.context() as patch:
+        patch.setattr(initial, '_regs', lambda register: regs(register) ^ (register == 9))
+        with pytest.raises(Trap, match='inherited callback registers changed'):
+            machine.board.read_value(0x500000B0, 2)
+    assert initial._next == 0
+
+    for _ in range(2_000):
+        assert machine.run(1, quantum=512) == 'budget_exhausted'
+        if deferred._next == 3:
+            break
+    assert initial._next == 9 and deferred._next == 3
+    caller = initial.snapshot()['native_cold_receive_context']
+    assert caller['interrupted_task'] == 0x29490 and caller['task_saved_words'][17] == 0x081A3F16
+    target = tmp_path / 'mmi-and-idle.ppst'
+    save_state(machine, target)
+    restored = load_state(OT208Machine(firmware, profile), target)
+    assert restored.virtual_receive_underflow.snapshot() == initial.snapshot()
+    assert restored.virtual_deferred_receive_underflow.snapshot() == deferred.snapshot()

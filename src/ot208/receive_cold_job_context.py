@@ -14,6 +14,13 @@ from .dsp_runtime_request import _BPI_COLD_SETUP
 from . import receive_registered_task_context as registered
 
 
+IDLE_TASK = 0x29798
+MMI_TASK, MMI_STACK, MMI_STACK_SIZE, MMI_ENTRY = 0x29490, 0x28490, 0x1000, 0x08031D99
+MMI_FRAME_KEYS = {'task_saved_sp', 'task_saved_words'}
+MMI_WINDOWS = (*registered.WINDOWS, (0x081A3F10, 0x081A3F10, 0x1C),
+               (0x081ADDB8, 0x081ADDB8, 0x2A))
+
+
 def _guard(condition, detail):
     if not condition: raise Trap('Unsupported OT208 persisted-cold receive context: '+detail)
 
@@ -60,6 +67,34 @@ def request_source(state):
     return dict(request_digest=digest(records[:4]), native_initial_history_sha256=proof['native_initial_history_sha256'])
 
 
+def _mmi_frame_matches(saved_sp, words, inherited):
+    return (type(saved_sp) is int and not saved_sp & 3
+            and MMI_STACK <= saved_sp < saved_sp + 72 <= MMI_STACK + MMI_STACK_SIZE
+            and type(words) is list and len(words) == 18
+            and all(type(value) is int and 0 <= value <= 0xFFFFFFFF for value in words)
+            and words[:2] == [1, 0x80000033]
+            and words[12:14] == [MMI_STACK, MMI_TASK - 4]
+            and words[15:18] == [saved_sp + 72, 0x081ADDCF, 0x081A3F16]
+            and type(inherited) is list and all(type(value) is int for value in inherited)
+            and inherited == [words[7], words[8], words[13]])
+
+
+def _mmi_callback_frame(owner, inherited):
+    _guard(owner._ordinary(MMI_TASK + 0xC, 8) == struct.pack('<I', 0x5441534B) + b'MMI\0'
+        and owner._u32(MMI_TASK + 0x24) == MMI_STACK and owner._u32(MMI_TASK + 0x28) == MMI_TASK - 4
+        and owner._u32(MMI_TASK + 0x30) == MMI_STACK_SIZE and owner._u32(MMI_TASK + 0x5C) == MMI_ENTRY,
+        'the verified interrupted MMI task registration changed')
+    saved_sp = owner._u32(MMI_TASK + 0x2C)
+    _guard(not saved_sp & 3 and MMI_STACK <= saved_sp < saved_sp + 72 <= MMI_STACK + MMI_STACK_SIZE,
+        'the saved MMI caller frame is outside its registered stack')
+    words = list(struct.unpack('<18I', owner._ordinary(saved_sp, 72)))
+    _guard(_mmi_frame_matches(saved_sp, words, inherited)
+           and owner._ordinary(0x40005414, 8) == struct.pack('<2I', *words[7:9]),
+           'the MMI IRQ frame or inherited callback registers changed')
+    registered._code(owner, MMI_WINDOWS)
+    return dict(task_saved_sp=saved_sp, task_saved_words=words)
+
+
 def callback_context(owner, sp, source):
     if source.get('context_kind') == registered.TAG:
         return registered.callback_context(owner, sp, source)
@@ -75,12 +110,16 @@ def callback_context(owner, sp, source):
         and owner._ordinary(0xB9E44+8*((consumer+1)&15), 8) == bytes(8),
         'consumed arg6, queued marker/delimiter or separate deferred arg3 changed')
     tcb = owner._u32(0x40006594)
-    _guard(tcb == 0x29798 and owner._ordinary(tcb+0xC, 8) == struct.pack('<I', 0x5441534B)+b'IDLE'
-        and owner._u32(tcb+0x24) == 0x400079E0 and owner._u32(tcb+0x28) == owner._regs(11),
-        'the actual interrupted IDLE task and retained native frame pointer changed')
     saved = [owner._regs(n) for n in (8, 9, 11)]
     _guard(all(type(value) is int and 0 <= value <= 0xFFFFFFFF for value in saved),
         'native callee-saved context is untyped')
+    if tcb == MMI_TASK:
+        task_frame = _mmi_callback_frame(owner, saved)
+    else:
+        _guard(tcb == IDLE_TASK and owner._ordinary(tcb+0xC, 8) == struct.pack('<I', 0x5441534B)+b'IDLE'
+            and owner._u32(tcb+0x24) == 0x400079E0 and owner._u32(tcb+0x28) == owner._regs(11),
+            'the actual interrupted IDLE task and retained native frame pointer changed')
+        task_frame = {}
     for address, size in ((0x080EBEAC, 0x4C), (0x0819A250, 0x24)):
         offset = address-0x08000000
         _guard(owner._ordinary(address, size) == owner._image[offset:offset+size],
@@ -90,7 +129,7 @@ def callback_context(owner, sp, source):
     # increments consumer before invoking the callback.
     candidate = dict(source, frame_sp=sp, fifo_producer=producer, fifo_consumer=consumer,
         consumed_callback=consumed, deferred_callback=deferred, marker_callback=marker,
-        interrupted_task=tcb, callee_saved_registers=saved)
+        interrupted_task=tcb, callee_saved_registers=saved, **task_frame)
     retained = owner._cold_context
     if retained is not None:
         _guard(all(retained.get(k) == v and type(retained.get(k)) is type(v) for k,v in candidate.items()),
@@ -153,6 +192,10 @@ def initial_descriptor(initial, state):
         and ((context['fifo_producer']-context['fifo_consumer'])&0xFFFFFFFF) == 3
         and context.get('deferred_callback') == 0xB9E44+8*((context['fifo_producer']-1)&15),
         'deferred input requires the actually completed cold initial pass and its sealed source')
+    if context.get('interrupted_task') == MMI_TASK:
+        _guard(_mmi_frame_matches(context.get('task_saved_sp'), context.get('task_saved_words'),
+                                 context.get('callee_saved_registers')),
+               'the first pass lost its retained native MMI frame')
     return context
 
 
@@ -166,7 +209,7 @@ def deferred_callback_context(owner, context):
             for n,value in enumerate(((0x08183581,6),(0x08197419,0),(0,0)))),
         'the original queued deferred callback and next native batch/marker FIFO changed')
     tcb = owner._u32(0x40006594)
-    if tcb == 0x29798:
+    if tcb == IDLE_TASK:
         from .receive_idle_deferred_context import callback_context as verify_idle
         return verify_idle(owner, context)
     _guard(tcb == 0x1FB48 and owner._ordinary(tcb+0xC,12) == struct.pack('<I',0x48495352)+b'DRVHISR\0'
@@ -190,6 +233,11 @@ def validate_retained(owner):
     keys = {'request_digest', 'native_initial_history_sha256', 'frame_sp', 'fifo_producer', 'fifo_consumer',
         'consumed_callback', 'deferred_callback', 'marker_callback', 'interrupted_task',
         'callee_saved_registers', 'tdma_frame', 'validation_count'}
+    mmi = isinstance(context, dict) and context.get('interrupted_task') == MMI_TASK
+    if mmi:
+        keys |= MMI_FRAME_KEYS
+        _guard(_mmi_frame_matches(context.get('task_saved_sp'), context.get('task_saved_words'),
+                                 context.get('callee_saved_registers')), 'saved MMI frame proof changed')
     _guard(isinstance(context, dict) and set(context) == keys and type(owner._next) is int and 1 <= owner._next <= 9
         and owner._sp == context.get('frame_sp') == 0x40005C1C
         and all(type(context.get(k)) is int and 0 <= context[k] <= 0xFFFFFFFF for k in
@@ -199,7 +247,7 @@ def validate_retained(owner):
         and context['consumed_callback'] == 0xB9E44+8*((context['fifo_consumer']-1)&15)
         and context['deferred_callback'] == 0xB9E44+8*((context['fifo_producer']-1)&15)
         and context['marker_callback'] == 0xB9E44+8*(context['fifo_consumer']&15)
-        and context['interrupted_task'] == 0x29798
+        and context['interrupted_task'] in (IDLE_TASK, MMI_TASK)
         and type(context.get('callee_saved_registers')) is list and len(context['callee_saved_registers']) == 3
         and all(type(v) is int and 0 <= v <= 0xFFFFFFFF for v in context['callee_saved_registers'])
         and owner._request_digest == context.get('request_digest')

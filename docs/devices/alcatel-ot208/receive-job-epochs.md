@@ -10,6 +10,38 @@ words, then stops before any replacement-job input. The accepted cold boot
 reaches native no-SIM Home while both jobs still have pending DSP requests.
 [Cold boot and ownership evidence](persistent-cold-boot-evidence.md#confirmed-native-cold-home)
 
+## Automatic no-SIM launch with saved storage
+
+The reported cold launch stopped at Thumb `081835CE`, reading U16
+`500000B0`. The cancelled job at `444CC` had supplied all 480 of its
+approved tail words. Four native commands for the replacement at `44590`
+had already committed. That read is the replacement's first word, global
+request 165. The automatic unlocked no-SIM launcher selects the existing
+guarded `virtual-underflow-job2` policy for this handoff. Explicit profiles
+and overrides determine their own policy. Earlier automatic profiles remain
+eligible for an exact save-state identity match.
+
+A read-only headless replay of the persisted storage also captured a cold
+first-pass read at `081835CE` during native MMI task `29490`. The native IRQ
+save at `40000984` retained the Thumb return at `081A3F16` and the callback
+inherited its saved R5/R6/R11 as R8/R9/R11. The immediate receive owner checks
+the registered stack, live frame, copied dispatcher and FIFO. The next
+callback reads U16 at `0818365E` while native IDLE task `29798` is current.
+It checks its own saved IRQ frame against the already published first-pass
+receipt. Both callbacks use the existing deliberately virtual words within
+their original budgets. Physical RF and DSP outcomes remain unknown.
+
+That storage replay later stopped on the U16 store of `3` to `5000008A` at
+`080EE04E`, at CPU/device `51484778/100590446`. The cancellation targeted 168
+old requests. The replacement command owner has evidence for the 164-request
+handoff and reports the 168-request case as unsupported.
+
+The targeted suite passed 68 checks. Three cases were skipped for missing
+locked-image or historical receive inputs. The MMI/IDLE regression uses
+`OT208_PERSISTED_MMI_RECEIVE_STATE` and `OT208_UNLOCKED_FIRMWARE`, verifies
+that mismatched inherited registers trap before the first word, and runs the
+original nine immediate and three deferred reads before saving and restoring.
+
 ## Standby scan after normal completion
 
 **CONFIRMED.** TEST SIM standby reaches `080EE04E` again after the original
@@ -205,7 +237,7 @@ completion, RF measurement or cellular service.
 
 ## Explicit finite job2 test inputs
 
-V35 adds `receive_job2_policy="virtual-underflow-job2"`, with intrinsic/default
+V35 adds `receive_job2_policy="virtual-underflow-job2"`, with intrinsic
 `strict`. It requires the separately selected original finite receive-job
 policy. Under the user's delegated Recommended decisions, the prepared policy
 selects deliberately virtual raw0/0/0 triplets for only the observed job2,
