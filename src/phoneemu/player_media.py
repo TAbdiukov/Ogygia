@@ -1,5 +1,6 @@
 """Read-only sound catalogues, playback dispatch and sound export."""
 
+from collections.abc import Iterable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,50 @@ class Track:
     file_id: int | None = None
     path: Path | None = None
     group: str | None = None
+
+
+@dataclass(frozen=True)
+class SoundGroup:
+    name: str | None
+    tracks: tuple[Track, ...]
+
+
+class GuestCatalogue:
+    """Keep named groups in discovery order and put untagged tracks last."""
+
+    def __init__(self, tracks: Iterable[Track] = ()):
+        grouped: dict[str | None, list[Track]] = {}
+        for track in tracks:
+            grouped.setdefault(track.group, []).append(track)
+        if None in grouped:
+            grouped[None] = grouped.pop(None)
+        self.groups = tuple(
+            SoundGroup(name, tuple(sorted(members, key=lambda track: track.name.casefold())))
+            for name, members in grouped.items()
+        )
+        self.tracks = tuple(track for group in self.groups for track in group.tracks)
+        if any(group.name is not None for group in self.groups):
+            self.rows = tuple(row for group in self.groups for row in (group, *group.tracks))
+        else:
+            self.rows = self.tracks
+
+    def step(self, selected: Track | None, offset: int) -> tuple[Track, int] | None:
+        """Return the next track and its display row, skipping any headings."""
+        if not self.tracks:
+            return None
+        current = next((index for index, track in enumerate(self.tracks) if track is selected), -1)
+        track = self.tracks[min(max(0, current + offset), len(self.tracks) - 1)]
+        row = next(index for index, item in enumerate(self.rows) if item is track)
+        return track, row
+
+    def page(self, first: int, capacity: int) -> tuple[tuple[Track | SoundGroup, ...], int, int]:
+        """Return a page and its start and end offsets in the track count."""
+        rows = self.rows[first:first + capacity]
+        if len(rows) > 1 and isinstance(rows[-1], SoundGroup):
+            rows = rows[:-1]
+        before = sum(isinstance(row, Track) for row in self.rows[:first])
+        after = before + sum(isinstance(row, Track) for row in rows)
+        return rows, before, after
 
 
 @dataclass(frozen=True)

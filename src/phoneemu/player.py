@@ -1,7 +1,6 @@
 """Independent graphical playback for external files and native sound libraries."""
 
 import argparse
-from itertools import groupby
 from pathlib import Path
 from time import monotonic
 
@@ -12,7 +11,8 @@ from .firmware_preview import read_device_preview
 from .host_font import wrap_lines
 from .host_actions import MEDIA_PLAYER_LABEL, choose_firmware, choose_player_file, receive_player_volume
 from .library_window import ACCENT, BORDER, INSET, MUTED, PANEL, LibraryWindow
-from .player_media import guest_tracks, open_track, player_devices, render_track, save_original, save_wav
+from .player_media import (GuestCatalogue, SoundGroup, guest_tracks, open_track, player_devices,
+                           render_track, save_original, save_wav)
 from .screen_palettes import DEVICE_DEFAULT, SCREEN_PALETTES
 
 
@@ -46,7 +46,7 @@ class Player(LibraryWindow):
         self.handoff = (device_id, firmware)
         self.handoff_volume = volume
         self.preview = None
-        self.guest = ()
+        self.guest = GuestCatalogue()
         self.track = None
         self.track_notice = ''
         self.clip = None
@@ -71,16 +71,7 @@ class Player(LibraryWindow):
 
     @property
     def has_guest_track(self):
-        return any(track is self.track for track in self.guest)
-
-    def _guest_rows(self):
-        if not any(track.group is not None for track in self.guest):
-            return self.guest
-        rows = []
-        for group, tracks in groupby(self.guest, key=lambda track: track.group):
-            rows.append(group or 'Other sounds')
-            rows.extend(tracks)
-        return rows
+        return any(track is self.track for track in self.guest.tracks)
 
     def remember_sources(self, sources):
         for source in sources:
@@ -128,7 +119,7 @@ class Player(LibraryWindow):
         self.select(None)
         self.guest_request = None
         self.preview = self.default_palette = None
-        self.guest = ()
+        self.guest = GuestCatalogue()
         self.first = 0
         if source is not None:
             self.load_guest(source)
@@ -144,19 +135,17 @@ class Player(LibraryWindow):
                 self.preview = value
                 self.default_palette = value.default_palette if value is not None else None
 
-        def tracks(value, error):
+        def sounds(value, error):
             if self.guest_request is not request:
                 return
-            if not error:
-                groups = dict.fromkeys(track.group for track in value)
-                order = {group: index for index, group in enumerate(groups)}
-                self.guest = tuple(sorted(value, key=lambda track: (
-                    track.group is None, order[track.group], track.name.casefold())))
+            if error is None:
+                self.guest = value
             if self.track is None:
-                self.set_status(error or ('' if value else 'No supported guest sounds were found in this image.'))
+                empty_notice = '' if self.guest.tracks else 'No supported guest sounds were found in this image.'
+                self.set_status(error if error is not None else empty_notice)
 
         self.background(lambda: read_device_preview(firmware, device_id), cover)
-        self.background(lambda: guest_tracks(device_id, firmware, volume), tracks)
+        self.background(lambda: GuestCatalogue(guest_tracks(device_id, firmware, volume)), sounds)
 
     def choose_guest(self):
         path = choose_firmware(initial=self.directory)
@@ -287,16 +276,16 @@ class Player(LibraryWindow):
             index = self.device_tabs.index(self.device_id)
             step = -1 if event.mod & pg.KMOD_SHIFT else 1
             self.select_device(self.device_tabs[(index + step) % len(self.device_tabs)])
-        elif event.key in (pg.K_UP, pg.K_DOWN) and self.guest:
-            found = next((index for index, row in enumerate(self.guest) if row is self.track), -1)
-            index = min(len(self.guest) - 1, max(0, found + (1 if event.key == pg.K_DOWN else -1)))
-            track = self.guest[index]
-            self.select(track)
-            row_index = next(i for i, row in enumerate(self._guest_rows()) if row is track)
-            self.first = min(max(self.first, row_index - self.visible + 1), row_index)
+        elif event.key in (pg.K_UP, pg.K_DOWN):
+            step = 1 if event.key == pg.K_DOWN else -1
+            selection = self.guest.step(self.track, step)
+            if selection is not None:
+                track, row = selection
+                self.select(track)
+                self.first = min(max(self.first, row - self.visible + 1), row)
 
     def scroll(self, amount):
-        self.first = min(max(0, self.first + amount), max(0, len(self._guest_rows()) - self.visible))
+        self.first = min(max(0, self.first + amount), max(0, len(self.guest.rows) - self.visible))
         self.dirty = True
 
     def update(self):
@@ -403,16 +392,13 @@ class Player(LibraryWindow):
             self.paint_text(self.source.filename_label, x, 143, font=self.small, color=MUTED, width=width)
         self.button(pg.Rect(x, 165, 139, 33), 'Choose firmware…', self.choose_guest, font=self.small)
         row_top = 214
-        rows = self._guest_rows()
         self.visible = max(1, (height - row_top - 52) // 33)
-        self.first = min(self.first, max(0, len(rows) - self.visible))
-        visible_rows = rows[self.first:self.first + self.visible]
-        if len(visible_rows) > 1 and isinstance(visible_rows[-1], str):
-            visible_rows = visible_rows[:-1]
+        self.first = min(self.first, max(0, len(self.guest.rows) - self.visible))
+        visible_rows, before, after = self.guest.page(self.first, self.visible)
         for index, track in enumerate(visible_rows):
             row = pg.Rect(x, row_top + 33 * index, width, 29)
-            if isinstance(track, str):
-                self.paint_text(track, row.x, row.y + 5, width=row.width)
+            if isinstance(track, SoundGroup):
+                self.paint_text(track.name or 'Other sounds', row.x, row.y + 5, width=row.width)
                 continue
             pg.draw.rect(self.screen, PANEL, row, border_radius=4)
             if self.track is track:
@@ -420,11 +406,9 @@ class Player(LibraryWindow):
             self.paint_text(track.name, row.x + 10, row.y + 7, font=self.small,
                             width=row.width - 18, color=ACCENT if self.track is track else MUTED)
             self.buttons.append((row, lambda track=track: self.select(track)))
-        if len(rows) > self.visible:
-            before = sum(not isinstance(row, str) for row in rows[:self.first])
-            shown = sum(not isinstance(row, str) for row in visible_rows)
-            count = len(self.guest)
-            label = f'{before + 1}–{before + shown} of {count}' if shown else f'{count} sounds'
+        if len(self.guest.rows) > self.visible:
+            count = len(self.guest.tracks)
+            label = f'{before + 1}–{after} of {count}' if before < after else f'{count} sounds'
             self.paint_text(label, x, height - 48, font=self.small, color=MUTED, width=width)
 
     def close(self):

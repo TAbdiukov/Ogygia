@@ -20,7 +20,8 @@ from phoneemu.firmware_preview import FirmwarePreview
 from phoneemu.host_startup import start_host_window
 from phoneemu.library_window import PANEL, LibraryWindow
 from phoneemu.menu_bar import ACTIVE_TAB, CHROME, MENU_BORDER, MENU_CHROME, MENU_HEIGHT, status_strip_rect
-from phoneemu.player_media import AudioClip, Track, guest_tracks, open_track, render_track, save_original, save_wav
+from phoneemu.player_media import (AudioClip, GuestCatalogue, SoundGroup, Track, guest_tracks, open_track,
+                                   render_track, save_original, save_wav)
 from phoneemu.screen_palettes import DEVICE_DEFAULT
 
 
@@ -625,7 +626,7 @@ def test_player_saves_the_selected_guest_file_without_rendering(sdl, monkeypatch
     window = player.Player('alcatel-ot715', directory=tmp_path)
     try:
         window.screen = sdl.display.set_mode(size, sdl.RESIZABLE)
-        window.guest = (track,)
+        window.guest = GuestCatalogue((track,))
         window.draw()
         assert 'Save original…' not in dict(window.menus()['File'])
         assert window.export_original not in [action for _, action in window.buttons]
@@ -688,6 +689,23 @@ def test_player_notice_follows_selected_ot715_synthesis_format(sdl, monkeypatch,
         window.close()
 
 
+def test_guest_catalogue_keeps_untagged_tracks_and_omits_headings_for_flat_libraries():
+    unnamed = Track('Untagged.mid', b'MThd')
+    ringtone = Track('Classic.mid', b'MThd', group='Ringtones')
+    game = Track('Race.mid', b'MThd', group='Games')
+    catalogue = GuestCatalogue(iter((unnamed, ringtone, game)))
+    assert catalogue.groups == (SoundGroup('Ringtones', (ringtone,)),
+                                SoundGroup('Games', (game,)), SoundGroup(None, (unnamed,)))
+    assert catalogue.tracks == (ringtone, game, unnamed)
+    assert catalogue.step(game, 1) == (unnamed, 5)
+    assert catalogue.page(0, 3) == ((catalogue.groups[0], ringtone), 0, 1)
+    assert catalogue.page(3, 3) == ((game, catalogue.groups[2], unnamed), 1, 3)
+
+    flat = GuestCatalogue((unnamed,))
+    assert flat.page(0, 3) == ((unnamed,), 0, 1)
+    assert GuestCatalogue().step(None, 1) is None
+
+
 def test_player_browses_grouped_sounds_without_selecting_headings(sdl, monkeypatch, tmp_path):
     source = FirmwareSource(tmp_path / 'phone.dat', 'alcatel-ot715', 'Alcatel OT-715', 2002)
     alpha = Track('Alpha.seq', b'.SEQ', group='Ringtones')
@@ -699,7 +717,7 @@ def test_player_browses_grouped_sounds_without_selecting_headings(sdl, monkeypat
     monkeypatch.setattr(player, 'guest_tracks', lambda *args: (zulu, race, alpha, bonus))
     window = player.Player(directory=tmp_path)
     try:
-        wait_for(window, lambda: bool(window.guest))
+        wait_for(window, lambda: bool(window.guest.tracks))
         window.screen = sdl.display.set_mode((365, 420), sdl.RESIZABLE)
         labels = []
         monkeypatch.setattr(window, 'paint_text',
@@ -780,7 +798,7 @@ def test_global_player_switches_devices_and_variants_without_reloading_other_lib
         work.clear()  # Artwork I/O is independent of the guest catalogue.
         lg_tracks[1](lg_tracks[0](), None)
         assert reads == [(lg.device_id, lg.path, None)]
-        window.select(window.guest[0])
+        window.select(window.guest.tracks[0])
         window.play()
         render, rendered = work.pop()
 
@@ -801,7 +819,7 @@ def test_global_player_switches_devices_and_variants_without_reloading_other_lib
         unlocked_tracks[1](unlocked_tracks[0](), None)
         locked_tracks[1](locked_tracks[0](), None)
         rendered(render(), None)
-        assert [track.name for track in window.guest] == [unlocked.path.name]
+        assert [track.name for track in window.guest.tracks] == [unlocked.path.name]
         assert window.clip is None and window.channel is None
 
         window.select_device(lg.device_id)

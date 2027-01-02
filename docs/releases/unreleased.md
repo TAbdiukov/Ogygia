@@ -4,6 +4,13 @@ Changes since [v0.4.0](v0.4.0.md).
 
 ## Shared
 
+- **Media Player.** Choose **Save original…** for a byte-for-byte copy of a
+  guest sound, or **Save as WAV…** for decoded audio. The guest library groups
+  OT-715 and OT-208 sounds under **Ringtones** and **Games**. OT-756 uses its
+  factory sound bank and native folders. Arrow keys move between sounds
+  across group headings. The Player opens with the **Screen** palette from
+  the handset window or dashboard that launched it.
+  [Media Player guide](../shared/shared-host-window.md#media-player)
 - **Regression progress.** The firmware regression runner updates one console
   percentage line by default, including parallel runs. Interrupted and
   early-stop runs retain their partial percentage. Use `--no-progress` to hide it.
